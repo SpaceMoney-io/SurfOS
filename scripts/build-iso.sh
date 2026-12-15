@@ -104,7 +104,7 @@ fi
 "${podman[@]}" build \
     --file os/Containerfile \
     "${build_args[@]}" \
-    --tag surfos:latest \
+    --tag localhost/surfos:latest \
     "$root"
 
 "${podman[@]}" run --rm --privileged \
@@ -118,7 +118,7 @@ fi
     --config /config.toml \
     --force-repo https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/42/Everything/x86_64/os/ \
     --force-repo https://archives.fedoraproject.org/pub/archive/fedora/linux/updates/42/Everything/x86_64/ \
-    surfos:latest
+    localhost/surfos:latest
 
 iso="$(find "$root/out" -name '*.iso' -print -quit || true)"
 if [[ -z "$iso" ]]; then
