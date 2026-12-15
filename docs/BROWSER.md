@@ -134,7 +134,9 @@ are separate and still do not receive the browser tab from this sidebar.
   The daily job flags the version skew. It does not rebase by itself.
 - Bubblewrap is the confinement. A custom SELinux domain for the engine is
   not loaded. The distribution policy still confines the user, and the
-  engine's own content sandbox stays at its maximum level.
+  engine's own content sandbox stays at its maximum level. The wasm
+  sandboxed-library wrapper is off in this build because the runner has no
+  wasi sysroot. The content sandbox level stays locked at 4.
 - Quad9 filters some names. That is a content choice as well as a privacy one.
   The resolver is not locked.
 - Safe Browsing contacts its provider.
