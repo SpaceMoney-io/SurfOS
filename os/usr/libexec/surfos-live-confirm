@@ -289,6 +289,16 @@ EOF
     mount "$bootp" /mnt/sysroot/boot
     mkdir -p /mnt/sysroot/boot/efi
     mount "$esp" /mnt/sysroot/boot/efi
+    # bootc unpacks the image under /var/tmp. The live root is a RAM overlay
+    # and is too small, so the scratch file lives on the target disk. It is
+    # unlinked before bootc scans that disk, while the loop device keeps it.
+    truncate -s 16G /mnt/sysroot/install-scratch.img
+    scratch_loop="$(losetup --find --show /mnt/sysroot/install-scratch.img)"
+    mkfs.ext4 -F -L surfos-scratch "$scratch_loop"
+    mkdir -p /var/tmp
+    mount "$scratch_loop" /var/tmp
+    rm -f /mnt/sysroot/install-scratch.img
+    export TMPDIR=/var/tmp
 
     local archive="" candidate live_mount image_ref deploy origin entry
     local initrd_rel initrd_path kver
@@ -404,6 +414,10 @@ EOF
     umount /mnt/sysroot/boot/efi
     umount /mnt/sysroot/boot
     umount /mnt/sysroot
+    umount /var/tmp || true
+    if [[ -n "${scratch_loop:-}" ]]; then
+        losetup -d "$scratch_loop" || true
+    fi
     cryptsetup close surfos-root
     sync
     say "SURFOS-INSTALL-OK"

@@ -171,7 +171,7 @@ def main() -> None:
     args.shots.mkdir(parents=True, exist_ok=True)
     if not args.disk.exists():
         subprocess.run(
-            ["qemu-img", "create", "-f", "qcow2", str(args.disk), "32G"],
+            ["qemu-img", "create", "-f", "qcow2", str(args.disk), "48G"],
             check=True,
         )
     serial = args.work / f"{args.name}.serial"
