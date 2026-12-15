@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - cursor/boot-screens-ee08
+      - cursor/boot-image-qcow-ee08
 
 concurrency:
   group: boot-screens-${{ github.ref }}
@@ -63,6 +64,7 @@ jobs:
           path: |
             screens/png/*.png
             screens/logs/**
+            screens/serial.log
             screens/share/tour.log
             screens/share/failed
           if-no-files-found: warn
