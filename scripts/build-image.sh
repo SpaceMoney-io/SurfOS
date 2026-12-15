@@ -26,6 +26,7 @@ fi
 
 # Overlay storage cannot be remounted by the image builder on this runner,
 # and a second copy of the image does not fit. Build in a vfs store and reuse it.
+sudo rm -rf /var/lib/containers/storage /var/lib/containers/cache
 sudo mkdir -p /etc/containers /var/lib/containers/storage /run/containers/storage
 sudo tee /etc/containers/storage.conf >/dev/null <<'EOF'
 [storage]
