@@ -1,0 +1,22 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Open the loopback dashboard. Team and Connections are panels on that page.
+set -euo pipefail
+
+case "${1:-}" in
+    team|connections) ;;
+    *)
+        echo "use: surfos-aibot-open team|connections" >&2
+        exit 2
+        ;;
+esac
+
+url="http://127.0.0.1:8080/"
+if command -v xdg-open >/dev/null 2>&1; then
+    exec xdg-open "$url"
+fi
+if command -v kde-open >/dev/null 2>&1; then
+    exec kde-open "$url"
+fi
+echo "No opener is installed for the local dashboard." >&2
+exit 1

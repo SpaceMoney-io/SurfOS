@@ -79,10 +79,14 @@ Parchment annotates PDFs. It is not a full page-layout rewriter.
 ## Local agent
 
 The pinned AI-Bot build listens on loopback. Enrollment is one owner, stored
-in that person's home. A second home cannot enroll. Model downloads require
-an explicit confirmation, a published checksum, and a scan. The permission
-mode stays on confirmation even when the selected weights do not refuse a
-prompt. The agent is replaced only by a signed image update.
+in that person's home. A second home cannot enroll, and a fleet clone cannot
+enroll one either. Clone records must name a loopback listen host. Inter-bot
+traffic is loopback. Owner-enabled connectors may open outbound HTTPS; the
+host firewall still drops new inbound packets, and the dashboard is not
+bound to a public address. Model downloads require an explicit confirmation,
+a published checksum, and a scan. The permission mode stays on confirmation
+even when the selected weights do not refuse a prompt. The agent is replaced
+only by a signed image update.
 
 ## Reporting
 

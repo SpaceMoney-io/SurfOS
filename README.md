@@ -53,8 +53,10 @@ JetBrains Mono.
 
 AI-Bot is built into the image from the pinned archive in
 `os/usr/share/surfos/aibot.lock`. It runs as the installing person, on
-localhost only, and updates only when Tide applies a signed image. Model
-Finder asks before it downloads a GGUF or safetensors file. See
+localhost only, and updates only when Tide applies a signed image. Fleet
+clones stay on loopback under that owner's data directory. Connectors the
+owner turns on may open outbound HTTPS; new inbound traffic stays dropped.
+Model Finder asks before it downloads a GGUF or safetensors file. See
 [docs/AIBOT.md](docs/AIBOT.md).
 
 Application names, default file formats, and upstream attribution are in

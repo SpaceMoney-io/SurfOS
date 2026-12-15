@@ -13,7 +13,7 @@ plugin=org.kde.plasma.kickoff
 
 [Containments][1][Applets][2][Configuration][General]
 icon=surfos-cove
-favorites=org.surfos.Cask.desktop,org.surfos.Marlin.desktop,org.surfos.Quill.desktop,org.surfos.AIBot.desktop,org.surfos.ModelFinder.desktop,org.surfos.Helm.desktop,org.surfos.Breakwater.desktop
+favorites=org.surfos.Cask.desktop,org.surfos.Marlin.desktop,org.surfos.Quill.desktop,org.surfos.AIBot.desktop,org.surfos.AIBotTeam.desktop,org.surfos.AIBotConnections.desktop,org.surfos.ModelFinder.desktop,org.surfos.Helm.desktop,org.surfos.Breakwater.desktop
 
 [Containments][1][Applets][3]
 immutability=1
