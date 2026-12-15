@@ -188,10 +188,11 @@ def main() -> int:
         errors.append("telemetry switch must not be assigned in mozconfig")
     if "--without-wasm-sandboxed-libraries" in mozconfig:
         errors.append("wasm library sandbox must stay enabled")
-    if "44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5" not in (
-        ROOT / "browser/wasi-sysroot.lock"
-    ).read_text(encoding="utf-8"):
+    wasi_lock = (ROOT / "browser/wasi-sysroot.lock").read_text(encoding="utf-8")
+    if "44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5" not in wasi_lock:
         errors.append("WASI sysroot pin is missing")
+    if "3c0d73943ef0404621f9ed15fde5d954f3b984c594bf8e8ba30c15633501fd85" not in wasi_lock:
+        errors.append("WASI compiler-rt pin is missing")
     night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
     if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
         errors.append("Nightwave browser theme is incomplete")

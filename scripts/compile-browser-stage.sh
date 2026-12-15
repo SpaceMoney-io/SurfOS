@@ -60,6 +60,20 @@ if [[ ! -f "$wasi_sysroot/include/string.h" || ! -d "$wasi_sysroot/lib/wasm32-wa
     echo "WASI sysroot at $wasi_sysroot is incomplete" >&2
     exit 1
 fi
+compiler_rt="$(dirname "$wasi_sysroot")/compiler-rt"
+builtins="$compiler_rt/wasm32-unknown-wasip1/libclang_rt.builtins.a"
+if [[ ! -f "$builtins" ]]; then
+    echo "WASI compiler-rt builtins are missing at $builtins" >&2
+    exit 1
+fi
+resource_dir="$("$host_cc" --print-resource-dir)"
+sudo mkdir -p "$resource_dir/lib"
+sudo cp -a "$compiler_rt/wasm32-unknown-wasip1" "$resource_dir/lib/"
+if ! echo 'int main(void){return 0;}' | "$host_cc" --target=wasm32-wasip1 --sysroot="$wasi_sysroot" -x c - -o /tmp/surfos-wasi-link.wasm; then
+    echo "Clang cannot link wasm32-wasip1 with the pinned compiler-rt" >&2
+    exit 1
+fi
+rm -f /tmp/surfos-wasi-link.wasm
 printf 'ac_add_options --with-wasi-sysroot=%s\n' "$wasi_sysroot" >> "$src/surfos.mozconfig"
 if [[ -n "${LIBCLANG_PATH:-}" ]]; then
     printf 'ac_add_options --with-libclang-path=%s\n' "$LIBCLANG_PATH" >> "$src/surfos.mozconfig"
