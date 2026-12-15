@@ -123,11 +123,13 @@ mod tests {
         let mut prefs = Preferences::default();
         apply_change(&mut prefs, "desktop.style", "lumen").unwrap();
         assert_eq!(prefs.desktop_style, "lumen");
+        apply_change(&mut prefs, "desktop.style", "nightwave").unwrap();
+        assert_eq!(prefs.desktop_style, "nightwave");
         assert!(apply_change(&mut prefs, "security.firewall", "off").is_err());
         assert!(apply_change(&mut prefs, "security.selinux", "permissive").is_err());
         assert!(apply_change(&mut prefs, "security.developer_mode", "true").is_err());
         assert!(apply_change(&mut prefs, "security.telemetry", "true").is_err());
-        assert_eq!(prefs.desktop_style, "lumen");
+        assert_eq!(prefs.desktop_style, "nightwave");
     }
 
     #[test]

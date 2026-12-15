@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="48">
+  <defs>
+    <filter id="glow" x="-10%" y="-80%" width="120%" height="260%">
+      <feGaussianBlur stdDeviation="1.6"/>
+    </filter>
+  </defs>
+  <rect width="200" height="48" fill="#000000"/>
+  <rect width="200" height="3" fill="#00E5FF" filter="url(#glow)"/>
+  <rect y="45" width="200" height="3" fill="#FF2E88" filter="url(#glow)"/>
+</svg>

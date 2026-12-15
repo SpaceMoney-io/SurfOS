@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Wardrobe loads the four original SurfOS styles from the immutable
+//! Wardrobe loads the original SurfOS styles from the immutable
 //! share tree and writes desktop configuration. It will not load a style
 //! from a user's home directory.
 
@@ -11,7 +11,13 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use thiserror::Error;
 
-const ERAS: &[&str] = &["early-2000s", "late-2000s", "mid-2010s", "current-era"];
+const ERAS: &[&str] = &[
+    "1980s",
+    "early-2000s",
+    "late-2000s",
+    "mid-2010s",
+    "current-era",
+];
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum StyleError {
@@ -325,6 +331,15 @@ mod tests {
         assert_eq!(drift.completeness, "scaffold");
         let keel = load_style(&share, "keel").unwrap();
         assert_eq!(keel.era, "mid-2010s");
+        let nightwave = load_style(&share, "nightwave").unwrap();
+        assert_eq!(nightwave.completeness, "full");
+        assert_eq!(nightwave.era, "1980s");
+        assert_eq!(nightwave.color_scheme, "SurfOSNightwave");
+        assert_eq!(
+            nightwave.decoration_theme,
+            "__aurorae__svg__surfos-nightwave"
+        );
+        assert!(nightwave_text_meets_aa(&share));
         assert!(load_style(&share, "luna").is_err());
     }
 
@@ -340,6 +355,102 @@ mod tests {
         assert!(merged.contains("Name=Keep"));
         assert!(merged.contains("ColorScheme=SurfOSCrest"));
         assert!(!merged.contains("ColorScheme=Old"));
+    }
+
+    fn channel(value: f64) -> f64 {
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    fn contrast(fg: (u8, u8, u8), bg: (u8, u8, u8)) -> f64 {
+        let lum = |rgb: (u8, u8, u8)| {
+            let r = channel(f64::from(rgb.0) / 255.0);
+            let g = channel(f64::from(rgb.1) / 255.0);
+            let b = channel(f64::from(rgb.2) / 255.0);
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let mut a = lum(fg);
+        let mut b = lum(bg);
+        if a < b {
+            std::mem::swap(&mut a, &mut b);
+        }
+        (a + 0.05) / (b + 0.05)
+    }
+
+    fn color_of(text: &str, group: &str, key: &str) -> (u8, u8, u8) {
+        let mut current = "";
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(name) = line
+                .strip_prefix('[')
+                .and_then(|rest| rest.strip_suffix(']'))
+            {
+                current = name;
+            } else if current == group {
+                if let Some(value) = line.strip_prefix(&format!("{key}=")) {
+                    let mut parts = value.split(',');
+                    let r = parts.next().unwrap().parse().unwrap();
+                    let g = parts.next().unwrap().parse().unwrap();
+                    let b = parts.next().unwrap().parse().unwrap();
+                    return (r, g, b);
+                }
+            }
+        }
+        panic!("missing {group} {key}");
+    }
+
+    fn nightwave_text_meets_aa(share: &Path) -> bool {
+        let text = fs::read_to_string(share.join("color-schemes/SurfOSNightwave.colors")).unwrap();
+        let lower = text.to_ascii_lowercase();
+        assert!(!lower.contains("miami"));
+        assert!(!lower.contains("vice"));
+        let pairs = [
+            ("Colors:View", "ForegroundNormal", "BackgroundNormal"),
+            ("Colors:View", "ForegroundNormal", "BackgroundAlternate"),
+            ("Colors:View", "ForegroundLink", "BackgroundNormal"),
+            ("Colors:View", "ForegroundNegative", "BackgroundNormal"),
+            ("Colors:View", "ForegroundPositive", "BackgroundNormal"),
+            ("Colors:View", "ForegroundNeutral", "BackgroundNormal"),
+            ("Colors:Button", "ForegroundNormal", "BackgroundNormal"),
+            ("Colors:Window", "ForegroundNormal", "BackgroundNormal"),
+            ("Colors:Selection", "ForegroundNormal", "BackgroundNormal"),
+            ("Colors:Tooltip", "ForegroundNormal", "BackgroundNormal"),
+            (
+                "Colors:Complementary",
+                "ForegroundNormal",
+                "BackgroundNormal",
+            ),
+            ("Colors:Header", "ForegroundNormal", "BackgroundNormal"),
+        ];
+        for (group, fg, bg) in pairs {
+            let ratio = contrast(color_of(&text, group, fg), color_of(&text, group, bg));
+            assert!(ratio >= 4.5, "{group} {fg} on {bg} is {ratio:.2}:1");
+        }
+        assert_eq!(
+            color_of(&text, "Colors:Window", "BackgroundNormal"),
+            (0, 0, 0)
+        );
+        assert_eq!(
+            color_of(&text, "Colors:View", "BackgroundNormal"),
+            (0, 0, 0)
+        );
+        assert_eq!(
+            color_of(&text, "Colors:View", "DecorationFocus"),
+            (0, 229, 255)
+        );
+        assert_eq!(
+            color_of(&text, "Colors:View", "ForegroundNegative"),
+            (255, 46, 136)
+        );
+        let decoration =
+            fs::read_to_string(share.join("aurorae/themes/surfos-nightwave/decoration.svg"))
+                .unwrap();
+        assert!(decoration.contains("#00E5FF") || decoration.contains("#00e5ff"));
+        assert!(decoration.contains("#FF2E88") || decoration.contains("#ff2e88"));
+        true
     }
 
     #[test]

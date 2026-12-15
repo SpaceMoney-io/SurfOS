@@ -16,7 +16,7 @@ BANNED = re.compile(
     r"microsoft|windows|segoe|tahoma|calibri|verdana|consolas|cambria|"
     r"candara|constantia|corbel|photoshop|illustrator|indesign|acrobat|"
     r"premiere|lightroom|firefox|thunderbird|libreoffice|cortana|"
-    r"onedrive|powerpoint|wordpad"
+    r"onedrive|powerpoint|wordpad|miami"
     r")\b",
     re.IGNORECASE,
 )

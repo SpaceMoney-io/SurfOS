@@ -1,0 +1,8 @@
+{
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Id": "SurfOSNightwave",
+    "License": "GPL-3.0-or-later",
+    "Name": "SurfOS Nightwave"
+  }
+}
