@@ -108,6 +108,11 @@ fi
     "$root"
 
 "${podman[@]}" run --rm --privileged \
+    --security-opt label=disable \
+    --security-opt apparmor=unconfined \
+    --security-opt seccomp=unconfined \
+    --pids-limit=-1 \
+    -v /dev:/dev \
     -v "$root/out:/output" \
     -v "$config:/config.toml:ro" \
     -v /var/lib/containers/storage:/var/lib/containers/storage \
