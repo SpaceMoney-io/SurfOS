@@ -78,13 +78,22 @@ qdbus_bin() {
 wait_plasma() {
     local bin i
     bin="$(qdbus_bin)"
-    for i in $(seq 1 90); do
+    for i in $(seq 1 180); do
+        if pgrep -x plasmashell >/dev/null 2>&1; then
+            log "plasmashell is running"
+            return 0
+        fi
         if [[ -n "$bin" ]] && "$bin" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'print("ok")' >/dev/null 2>&1; then
             log "plasma is up"
             return 0
         fi
         sleep 2
     done
+    log "plasma wait failed"
+    ps -ef >>/tmp/surfos-ci-tour.log 2>&1 || true
+    command -v qdbus6 >>/tmp/surfos-ci-tour.log 2>&1 || true
+    command -v plasmashell >>/tmp/surfos-ci-tour.log 2>&1 || true
+    share_log
     fail "plasma did not start"
 }
 

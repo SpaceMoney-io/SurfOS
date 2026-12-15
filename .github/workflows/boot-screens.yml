@@ -64,6 +64,7 @@ jobs:
           path: |
             screens/png/*.png
             screens/logs/**
+            screens/serial.log
             screens/share/tour.log
             screens/share/failed
           if-no-files-found: warn
