@@ -64,11 +64,12 @@ RUN dnf -y install \
     && rm -rf /var/cache/dnf /var/log/dnf*.log
 
 COPY components /tmp/surfos/components
-RUN cargo build --release --locked --manifest-path /tmp/surfos/components/Cargo.toml \
+RUN mkdir -p /tmp/cargo-home \
+    && CARGO_HOME=/tmp/cargo-home cargo build --release --locked --manifest-path /tmp/surfos/components/Cargo.toml \
     && for bin in surfos-wardrobe surfos-helm surfos-harbor surfos-breakwater surfos-tide surfos-drydock surfos-jot surfos-finder; do \
          install -D -m 0755 "/tmp/surfos/components/target/release/${bin}" "/usr/bin/${bin}"; \
        done \
-    && rm -rf /tmp/surfos /usr/local/cargo/registry
+    && rm -rf /tmp/surfos /tmp/cargo-home
 
 COPY themes/share /usr/share
 COPY os/usr /usr
