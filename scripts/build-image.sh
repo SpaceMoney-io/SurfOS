@@ -74,7 +74,7 @@ trap 'rm -f "$tmp" "$passfile"; sudo losetup -d "$loop" >/dev/null 2>&1 || true'
     -v /var/lib/containers:/var/lib/containers \
     -v /dev:/dev \
     docker.io/library/surfos:latest \
-    bootc install to-disk --wipe --filesystem ext4 --skip-fetch-check "$loop"
+    bootc install to-disk --wipe --filesystem ext4 --block-setup direct --skip-fetch-check "$loop"
 sudo losetup -d "$loop"
 qemu-img convert -f raw -O qcow2 "$raw" "$root/out/qcow2/disk.qcow2"
 rm -f "$raw"
