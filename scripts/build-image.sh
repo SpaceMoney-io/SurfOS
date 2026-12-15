@@ -24,17 +24,6 @@ else
     podman=(sudo podman)
 fi
 
-# Overlay storage cannot be remounted by the image builder on this runner,
-# and a second copy of the image does not fit. Build in a vfs store and reuse it.
-sudo rm -rf /var/lib/containers/storage /var/lib/containers/cache
-sudo mkdir -p /etc/containers /var/lib/containers/storage /run/containers/storage
-sudo tee /etc/containers/storage.conf >/dev/null <<'EOF'
-[storage]
-driver = "vfs"
-graphroot = "/var/lib/containers/storage"
-runroot = "/run/containers/storage"
-EOF
-
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 python3 - "$tmp" <<'PY'
@@ -73,10 +62,12 @@ while read -r target; do
     sudo mount --make-rshared "$target" || true
 done < <(findmnt -rn -o TARGET)
 "${podman[@]}" run --rm --privileged \
+    --security-opt apparmor=unconfined \
+    --security-opt seccomp=unconfined \
+    --security-opt label=disable \
     -v "$root/out:/output" \
     -v "$tmp:/config.toml:ro" \
     -v /var/lib/containers/storage:/var/lib/containers/storage \
-    -v /etc/containers/storage.conf:/etc/containers/storage.conf:ro \
     quay.io/centos-bootc/bootc-image-builder:latest \
     --type qcow2 \
     --rootfs ext4 \
