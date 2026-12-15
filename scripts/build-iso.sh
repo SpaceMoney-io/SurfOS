@@ -116,6 +116,8 @@ fi
     --rootfs ext4 \
     --chown "$(id -u):$(id -g)" \
     --config /config.toml \
+    --force-repo https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/42/Everything/x86_64/os/ \
+    --force-repo https://archives.fedoraproject.org/pub/archive/fedora/linux/updates/42/Everything/x86_64/ \
     surfos:latest
 
 iso="$(find "$root/out" -name '*.iso' -print -quit || true)"
