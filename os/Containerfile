@@ -19,7 +19,7 @@ RUN dnf -y install \
         plasma-systemmonitor \
         sddm \
         konsole \
-        breeze \
+        plasma-breeze \
         breeze-gtk \
         breeze-icon-theme \
         kde-gtk-config \
