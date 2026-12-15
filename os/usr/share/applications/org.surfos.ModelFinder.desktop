@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Model Finder
+Comment=Find a GGUF or safetensors model that fits this machine. Asks before downloading.
+Icon=surfos-finder
+Exec=surfos-finder search
+Terminal=true
+Categories=Utility;
+StartupNotify=true

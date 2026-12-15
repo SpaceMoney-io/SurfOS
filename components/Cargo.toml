@@ -9,6 +9,7 @@ members = [
     "crates/surfos-tide",
     "crates/surfos-drydock",
     "crates/surfos-jot",
+    "crates/surfos-finder",
 ]
 
 [workspace.package]

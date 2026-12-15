@@ -49,6 +49,8 @@ RUN dnf -y install \
         selinux-policy-targeted \
         chrony \
         curl \
+        python3 \
+        python3-pip \
         restic \
         google-noto-sans-fonts \
         google-noto-serif-fonts \
@@ -62,7 +64,7 @@ RUN dnf -y install \
 
 COPY components /tmp/surfos/components
 RUN cargo build --release --locked --manifest-path /tmp/surfos/components/Cargo.toml \
-    && for bin in surfos-wardrobe surfos-helm surfos-harbor surfos-breakwater surfos-tide surfos-drydock surfos-jot; do \
+    && for bin in surfos-wardrobe surfos-helm surfos-harbor surfos-breakwater surfos-tide surfos-drydock surfos-jot surfos-finder; do \
          install -D -m 0755 "/tmp/surfos/components/target/release/${bin}" "/usr/bin/${bin}"; \
        done \
     && rm -rf /tmp/surfos /usr/local/cargo/registry
@@ -85,5 +87,6 @@ RUN printf '1\n' > /usr/share/surfos/telemetry-disabled \
     && passwd -l root \
     && usermod -s /usr/sbin/nologin root \
     && (dnf -y remove sudo || true) \
-    && chmod 0755 /usr/libexec/surfos-firstboot /etc/greenboot/check/required.d/01-surfos.sh \
+    && chmod 0755 /usr/libexec/surfos-firstboot /usr/libexec/install-aibot.sh /usr/bin/surfos-aibot-enroll /etc/greenboot/check/required.d/01-surfos.sh \
+    && /usr/libexec/install-aibot.sh \
     && bootc container lint

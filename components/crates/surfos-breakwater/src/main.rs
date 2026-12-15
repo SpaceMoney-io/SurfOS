@@ -246,6 +246,8 @@ fn live_evidence() -> Evidence {
     let dnf = fs::read_to_string("/etc/dnf/dnf.conf").unwrap_or_default();
     let secure =
         fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").ok();
+    let unit = fs::read_to_string("/usr/lib/systemd/user/surfos-aibot.service").unwrap_or_default();
+    let aibot_bind = surfos_breakwater::aibot_bind_posture(&unit);
     Evidence {
         root_readonly: mount_is_readonly(root_opts),
         ostree_booted: Path::new("/run/ostree-booted").exists() || mounts.contains("composefs"),
@@ -265,7 +267,28 @@ fn live_evidence() -> Evidence {
         lockdown_cmdline: surfos_breakwater::cmdline_has_lockdown(&cmdline),
         scanner_available: Path::new("/usr/bin/clamdscan").exists(),
         developer_mode: Path::new("/usr/lib/surfos/developer-mode").exists(),
+        aibot_loopback: aibot_bind.0,
+        aibot_exposed: aibot_bind.1,
+        aibot_owners: surfos_breakwater::single_aibot_owner(&aibot_owner_names()),
     }
+}
+
+fn aibot_owner_names() -> Vec<String> {
+    let mut names = Vec::new();
+    for base in [Path::new("/home"), Path::new("/var/home")] {
+        let Ok(entries) = fs::read_dir(base) else {
+            continue;
+        };
+        for entry in entries.filter_map(|item| item.ok()) {
+            let marker = entry.path().join(".local/share/surfos/aibot/ENROLLED");
+            if marker.is_file() {
+                if let Ok(name) = entry.file_name().into_string() {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    names
 }
 
 fn trusted_key_present() -> bool {

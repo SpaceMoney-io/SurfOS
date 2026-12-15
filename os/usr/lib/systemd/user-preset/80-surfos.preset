@@ -1,1 +1,2 @@
 enable surfos-download-watch.service
+enable surfos-aibot.service

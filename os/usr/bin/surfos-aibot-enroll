@@ -1,0 +1,4 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+exec /usr/lib/surfos/aibot-venv/bin/python3 /usr/libexec/surfos-aibot-enroll.py
