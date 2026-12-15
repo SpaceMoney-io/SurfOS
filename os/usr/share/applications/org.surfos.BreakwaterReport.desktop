@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Breakwater Report
+Comment=Hardware, firmware, and containment report. Read the limits at the top.
+Icon=surfos-breakwater
+Exec=surfos-breakwater report
+Terminal=true
+Categories=System;Security;
+StartupNotify=true

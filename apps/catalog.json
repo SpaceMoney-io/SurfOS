@@ -470,6 +470,24 @@
       "flatpak_args": []
     },
     {
+      "id": "org.surfos.Flagon",
+      "name": "Flagon",
+      "summary": "Runs most Windows applications. Programs that need kernel anti-cheat or special drivers will not work.",
+      "kind": "flatpak",
+      "branding": "wrapper",
+      "flatpak_ref": "com.usebottles.bottles",
+      "upstream": "Bottles, Wine, and Proton",
+      "default_format": "exe",
+      "formats": ["exe", "msi"],
+      "filesystem": ["xdg-documents", "xdg-download", "xdg-desktop", "xdg-pictures"],
+      "device": ["dri"],
+      "socket": ["wayland", "fallback-x11", "pulseaudio"],
+      "network": true,
+      "installable": true,
+      "system_bins": ["surfos-flagon"],
+      "flatpak_args": []
+    },
+    {
       "id": "org.surfos.ModelFinder",
       "name": "Model Finder",
       "summary": "Chooses a GGUF or safetensors model that fits this machine and asks before downloading.",

@@ -36,6 +36,12 @@ binary (`marlin`, `gull`, `quill-bin`, `abacus-bin`, `deck-bin`, `ripple-bin`).
 | Wardrobe | Style switcher | — | — | native | SurfOS |
 | Drydock | Encrypted backup | restic repo | documents and media | native | restic |
 | Tide | Signed updates | — | — | native | SurfOS, not a store app |
+| Flagon | Windows applications | .exe | .msi | wrapper | Bottles, with Wine and Proton |
+
+Flagon runs most Windows applications. Some programs that depend on kernel
+anti-cheat or special drivers will not work. It is a Flatpak sandbox: the
+host filesystem and the whole home directory stay hidden, and only the
+document, download, desktop, and picture folders are visible.
 
 ## Trademark and branding rules
 

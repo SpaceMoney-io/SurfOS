@@ -18,6 +18,8 @@ kargs = [
   "mitigations=auto",
   "nosmt",
   "iommu=force",
+  "iommu.strict=1",
+  "iommu.passthrough=0",
   "intel_iommu=on",
   "amd_iommu=force_isolation",
   "efi=disable_early_pci_dma",

@@ -3,6 +3,7 @@ enable usbguard.service
 enable surfos-breakwater.service
 enable surfos-tide.timer
 enable surfos-firstboot.service
+enable surfos-decoy.service
 enable auditd.service
 enable chronyd.service
 disable sshd.service

@@ -74,6 +74,13 @@ trusted to the extent the owner enrolled those keys. Owner-keyed Secure
 Boot, enrolled in firmware setup, is the stronger default and is what the
 seal script expects.
 
+A management engine inside the processor is below the operating system.
+Breakwater can report it, isolate devices, and record connection attempts
+that reach the host. It cannot guarantee detection or removal of a
+hardware-level implant, and it does not write firmware on a board that is
+not on its list. The report page states that limit in the text the user
+sees. See docs/FIRMWARE.md.
+
 Parchment annotates PDFs. It is not a full page-layout rewriter.
 
 ## Local agent

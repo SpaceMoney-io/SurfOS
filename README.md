@@ -35,6 +35,8 @@ flowchart TB
 | Tide | Signed image updates and rollback. Developer overlay only on a re-provisioned image. |
 | Drydock | Encrypted backups of the user's documents. |
 | Jot | Plain-text notes confined to the home directory. |
+| Installer | Program that checks the machine, verifies the image, and erases a drive only after `ERASE`. |
+| Flagon | Sandboxed runner for most programs packaged as `.exe` or `.msi`. |
 
 Styles are data on the immutable image. Wardrobe will not load a theme from
 the home directory.
@@ -60,7 +62,10 @@ Model Finder asks before it downloads a GGUF or safetensors file. See
 [docs/AIBOT.md](docs/AIBOT.md).
 
 Application names, default file formats, and upstream attribution are in
-[docs/APP_MAP.md](docs/APP_MAP.md). Developer re-provisioning is in
+[docs/APP_MAP.md](docs/APP_MAP.md). Installing from an existing PC is in
+[docs/INSTALL.md](docs/INSTALL.md). Building and signing the installer is in
+[docs/INSTALLER.md](docs/INSTALLER.md). Firmware limits are in
+[docs/FIRMWARE.md](docs/FIRMWARE.md). Developer re-provisioning is in
 [docs/DEVELOPER_MODE.md](docs/DEVELOPER_MODE.md). The threat model is in
 [SECURITY.md](SECURITY.md).
 
@@ -140,3 +145,14 @@ cannot be cleared. See [SECURITY.md](SECURITY.md).
 - The SELinux policy is the distribution targeted policy plus a confined
   user mapping on first boot. A custom confined domain for Breakwater is
   not loaded yet; the daemon is sandboxed with systemd directives instead.
+- The installer window is built for the 64-bit PC the person is leaving.
+  CI tests the confirmation gate and the dry-run on Linux. It does not
+  boot the installer or write a disk.
+- Open-firmware replacement is offered for listed boards and is not flashed.
+  No reproducible firmware digest is pinned here, and `me_cleaner` is not
+  vendored. Unknown boards are refused.
+- The management-port decoy sees only packets that reach the operating
+  system. A management engine that bypasses the operating system on its
+  own network port is outside that trap.
+- Flagon is installed on first boot when the network can reach the Flatpak
+  remote. The image build does not download it.

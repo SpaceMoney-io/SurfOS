@@ -14,6 +14,20 @@ printf '1\n' > /var/lib/surfos/enrolled
 
 if command -v flatpak >/dev/null 2>&1; then
     flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+    flatpak install -y --noninteractive --system flathub com.usebottles.bottles || true
+    flatpak override --system --nofilesystem=host --nofilesystem=home --nofilesystem=host-os \
+        --filesystem=xdg-documents --filesystem=xdg-download --filesystem=xdg-desktop --filesystem=xdg-pictures \
+        --socket=wayland --socket=fallback-x11 --socket=pulseaudio --device=dri --share=network \
+        com.usebottles.bottles || true
+fi
+
+install -d -m 0700 /var/lib/boltd
+if [[ ! -f /var/lib/boltd/boltd.conf ]]; then
+    install -m 0600 /usr/lib/surfos/boltd.conf /var/lib/boltd/boltd.conf || true
+fi
+
+if [[ -x /usr/bin/surfos-breakwater ]]; then
+    /usr/bin/surfos-breakwater report --write /var/lib/surfos/breakwater-report.html || true
 fi
 
 systemctl preset \

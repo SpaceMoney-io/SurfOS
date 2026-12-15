@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Launch Flagon, the sandboxed Bottles runner. Host and home stay hidden.
+set -euo pipefail
+
+ref=com.usebottles.bottles
+if [[ $# -ge 1 && -f "$1" ]]; then
+    if flatpak run --command=bottles-cli "$ref" run -b Flagon -e "$1"; then
+        exit 0
+    fi
+    exec flatpak run --nofilesystem=host --nofilesystem=home "$ref"
+fi
+exec flatpak run --nofilesystem=host --nofilesystem=home "$ref" "$@"

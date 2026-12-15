@@ -28,6 +28,10 @@ so the unit also allows other addresses for egress. New inbound packets
 stay dropped by nftables, and the dashboard is still started on
 `127.0.0.1` only.
 
+The hardware, firmware, and remote-attempt report is Breakwater's page,
+not a second dashboard inside AI-Bot. Open **Breakwater Report** from the
+menu. The limits at the top of that page are the ones that apply.
+
 Open **AI-Bot** from the Cove menu. It asks for a name and a passphrase of
 at least 12 characters, then the user unit can start. **AI-Bot Team** and
 **AI-Bot Connections** open `http://127.0.0.1:8080/`. Team and Connections

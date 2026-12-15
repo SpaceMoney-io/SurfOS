@@ -31,6 +31,11 @@ Image and security base
     MIT. Source: https://github.com/SpaceMoney-io/AI-Bot-workup
   Flatpak and bubblewrap
     LGPL-2.1-or-later
+  fwupd, smartmontools, bolt
+    LGPL-2.1-or-later, as shipped by the distribution
+  Bottles, used by Flagon, with Wine and Proton
+    GPL-3.0-or-later for Bottles. Wine and Proton keep their own licenses.
+    Not vendored; installed from Flathub on first boot when the network works.
 
 Rust crates (direct)
   clap, serde, serde_json, toml, thiserror, hex, sha2, tempfile

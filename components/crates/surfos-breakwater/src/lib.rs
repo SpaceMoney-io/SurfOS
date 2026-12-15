@@ -6,6 +6,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod contain;
+pub mod firmware;
+pub mod hardware;
+pub mod report;
+
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};

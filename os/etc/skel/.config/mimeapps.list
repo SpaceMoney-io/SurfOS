@@ -14,3 +14,7 @@ audio/wav=org.surfos.Ripple.desktop
 audio/flac=org.surfos.Ripple.desktop
 text/plain=org.surfos.Jot.desktop
 inode/directory=org.surfos.Cask.desktop
+application/x-ms-dos-executable=org.surfos.Flagon.desktop
+application/x-msi=org.surfos.Flagon.desktop
+application/x-msdownload=org.surfos.Flagon.desktop
+application/vnd.microsoft.portable-executable=org.surfos.Flagon.desktop

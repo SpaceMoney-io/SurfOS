@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Flagon
+Comment=Runs most .exe and .msi programs. Kernel anti-cheat and special drivers will not work.
+Icon=surfos-flagon
+Exec=surfos-flagon %f
+Terminal=false
+Categories=System;
+MimeType=application/x-ms-dos-executable;application/x-msi;application/x-msdownload;
+StartupNotify=true

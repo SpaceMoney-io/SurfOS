@@ -1,0 +1,36 @@
+[Unit]
+Description=SurfOS management-port decoy
+ConditionPathExists=!/var/lib/surfos/decoy-disabled
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# A private network namespace would hide this process from incoming attempts,
+# so it keeps the host network and drops every other privilege.
+Type=simple
+ExecStart=/usr/bin/surfos-breakwater decoy
+DynamicUser=yes
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+RestrictRealtime=true
+RestrictSUIDSGID=true
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
