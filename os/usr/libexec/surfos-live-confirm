@@ -296,7 +296,12 @@ EOF
     scratch_loop="$(losetup --find --show /mnt/sysroot/install-scratch.img)"
     mkfs.ext4 -F -L surfos-scratch "$scratch_loop"
     mkdir -p /var/tmp
-    mount "$scratch_loop" /var/tmp
+    if ! mount -o rw,context=system_u:object_r:tmp_t:s0 "$scratch_loop" /var/tmp; then
+        mount -o rw "$scratch_loop" /var/tmp
+    fi
+    chmod 1777 /var/tmp
+    touch /var/tmp/.surfos-write-test
+    rm -f /var/tmp/.surfos-write-test
     rm -f /mnt/sysroot/install-scratch.img
     export TMPDIR=/var/tmp
 
