@@ -25,7 +25,10 @@ else
 fi
 
 tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
+passfile="$(mktemp)"
+trap 'rm -f "$tmp" "$passfile"' EXIT
+printf '%s' "$SURFOS_INSTALL_PASSPHRASE" >"$passfile"
+chmod 600 "$passfile"
 python3 - "$tmp" <<'PY'
 import os
 import pathlib
@@ -53,26 +56,27 @@ fi
 "${podman[@]}" build \
     --file os/Containerfile \
     "${build_args[@]}" \
+    --secret "id=surfos-pass,src=${passfile}" \
     --tag surfos:latest \
     --tag docker.io/library/surfos:latest \
     "$root"
 
-mkdir -p out
-while read -r target; do
-    sudo mount --make-rshared "$target" || true
-done < <(findmnt -rn -o TARGET)
-"${podman[@]}" run --rm --privileged \
+mkdir -p "$root/out/qcow2"
+raw="$root/out/disk.raw"
+truncate -s 20G "$raw"
+loop="$(sudo losetup --find --show "$raw")"
+trap 'rm -f "$tmp" "$passfile"; sudo losetup -d "$loop" >/dev/null 2>&1 || true' EXIT
+# Install the bootc image onto a disk. The image builder's storage mount is
+# denied on this runner, and bootc writes the disk from the image itself.
+"${podman[@]}" run --rm --privileged --pid=host \
     --security-opt apparmor=unconfined \
     --security-opt seccomp=unconfined \
-    --security-opt label=disable \
-    -v "$root/out:/output" \
-    -v "$tmp:/config.toml:ro" \
-    -v /var/lib/containers/storage:/var/lib/containers/storage \
-    quay.io/centos-bootc/bootc-image-builder:latest \
-    --type qcow2 \
-    --rootfs ext4 \
-    --chown "$(id -u):$(id -g)" \
-    --config /config.toml \
-    docker.io/library/surfos:latest
+    -v /var/lib/containers:/var/lib/containers \
+    -v /dev:/dev \
+    docker.io/library/surfos:latest \
+    bootc install to-disk --wipe --filesystem ext4 --skip-fetch-check "$loop"
+sudo losetup -d "$loop"
+qemu-img convert -f raw -O qcow2 "$raw" "$root/out/qcow2/disk.qcow2"
+rm -f "$raw"
 
 echo "image: $root/out"
