@@ -1,0 +1,19 @@
+[package]
+name = "surfos-drydock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SurfOS encrypted backup planner"
+
+[dependencies]
+clap.workspace = true
+surfos-common = { path = "../surfos-common" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "surfos-drydock"
+path = "src/main.rs"

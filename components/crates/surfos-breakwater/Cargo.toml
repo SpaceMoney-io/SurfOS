@@ -1,0 +1,21 @@
+[package]
+name = "surfos-breakwater"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SurfOS security posture, scanning, and quarantine"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+surfos-common = { path = "../surfos-common" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "surfos-breakwater"
+path = "src/main.rs"

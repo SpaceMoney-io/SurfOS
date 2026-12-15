@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Drydock
+Comment=Encrypted backups of your documents.
+Icon=surfos-drydock
+Exec=surfos-drydock plan Backups/drydock
+Terminal=true
+Categories=Utility;
+StartupNotify=true

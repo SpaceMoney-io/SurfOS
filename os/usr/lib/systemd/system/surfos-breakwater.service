@@ -1,0 +1,29 @@
+[Unit]
+Description=SurfOS Breakwater security daemon
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/surfos-breakwater serve
+Restart=on-failure
+RestartSec=2s
+User=root
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/surfos /run/surfos /etc/usbguard/rules.d
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=true
+RuntimeDirectory=surfos
+StateDirectory=surfos
+
+[Install]
+WantedBy=multi-user.target

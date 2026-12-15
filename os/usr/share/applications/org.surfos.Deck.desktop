@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Deck
+Comment=Slides. Saves .pptx by default.
+Icon=surfos-deck
+Exec=surfos-harbor launch deck
+Terminal=false
+Categories=Office;
+StartupNotify=true
+MimeType=application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;

@@ -1,0 +1,9 @@
+[SddmGreeterTheme]
+Name=SurfOS Crest
+Description=Original SurfOS sign-in theme
+Theme-Id=surfos-crest
+Theme-API=2.0
+License=GPL-3.0-or-later
+MainScript=Main.qml
+Author=SurfOS contributors
+Version=0.1.0

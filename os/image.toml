@@ -1,0 +1,12 @@
+# bootc-image-builder configuration for a lab disk image.
+# The interactive installer uses os/installer/interactive.ks and asks for
+# the disk passphrase. Do not put a passphrase in this file.
+
+[customizations.installer.kickstart]
+contents = """
+rootpw --lock
+zerombr
+clearpart --all --initlabel
+autopart --type=lvm --encrypted
+selinux --enforcing
+"""

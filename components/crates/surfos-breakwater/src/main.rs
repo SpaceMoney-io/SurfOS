@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#![forbid(unsafe_code)]
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use std::thread;
+use std::time::Duration;
+
+use clap::{Parser, Subcommand};
+use surfos_breakwater::{
+    append_event, crypttab_uses_encryption, dnf_countme_disabled, evaluate, handle,
+    mount_is_readonly, new_download_names, now_unix, parse_secure_boot_efivar,
+    parse_selinux_enforce, quarantine_file, radio_argv, read_events, scan_file, shadow_root_locked,
+    usb_rule, Event, Evidence, Request, Response, Verdict,
+};
+
+#[derive(Parser)]
+#[command(name = "surfos-breakwater", about = "SurfOS security center")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    Posture,
+    Scan {
+        path: PathBuf,
+    },
+    Quarantine {
+        path: PathBuf,
+    },
+    Events,
+    UsbAllow {
+        vendor: u16,
+        product: u16,
+        serial: String,
+    },
+    Watch {
+        dir: PathBuf,
+    },
+    Serve,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match cli.cmd {
+        Cmd::Posture => {
+            let posture = evaluate(&live_evidence());
+            match serde_json::to_string_pretty(&posture) {
+                Ok(text) => {
+                    println!("{text}");
+                    if posture.healthy {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::from(2)
+                    }
+                }
+                Err(err) => {
+                    eprintln!("{err}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        Cmd::Scan { path } => scan_cli(&path),
+        Cmd::Quarantine { path } => {
+            let home = home_dir();
+            let quarantine = home.join(".local/share/surfos/quarantine");
+            match quarantine_file(&home, &quarantine, &path) {
+                Ok(dest) => {
+                    log_event("quarantine", &dest.display().to_string());
+                    println!("{}", dest.display());
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("{err}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        Cmd::Events => match read_events(&event_log(), 50) {
+            Ok(events) => {
+                for event in events {
+                    println!("{}\t{}\t{}", event.time_unix, event.kind, event.detail);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::from(1)
+            }
+        },
+        Cmd::UsbAllow {
+            vendor,
+            product,
+            serial,
+        } => match usb_rule(vendor, product, &serial) {
+            Ok(rule) => {
+                println!("{rule}");
+                log_event("usb-allow", &rule);
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::from(2)
+            }
+        },
+        Cmd::Watch { dir } => watch(&dir),
+        Cmd::Serve => serve(),
+    }
+}
+
+fn scan_cli(path: &Path) -> ExitCode {
+    let home = home_dir();
+    let clam = Command::new("clamdscan")
+        .args(["--no-summary", "--fdpass"])
+        .arg(path)
+        .output()
+        .ok();
+    let clam_text = clam
+        .as_ref()
+        .map(|out| String::from_utf8_lossy(&out.stdout).to_string());
+    match scan_file(&home, path, clam_text.as_deref()) {
+        Ok(Verdict::Clean) => {
+            println!("clean");
+            ExitCode::SUCCESS
+        }
+        Ok(Verdict::Malicious { signature }) => {
+            log_event("malicious", &signature);
+            eprintln!("malicious: {signature}");
+            ExitCode::from(3)
+        }
+        Ok(Verdict::Unscanned { reason }) => {
+            log_event("unscanned", &reason);
+            eprintln!("{reason}");
+            ExitCode::from(4)
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn watch(dir: &Path) -> ExitCode {
+    let mut seen = std::collections::BTreeSet::new();
+    loop {
+        let names = fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok())
+                    .filter(|entry| {
+                        entry
+                            .file_type()
+                            .map(|kind| kind.is_file())
+                            .unwrap_or(false)
+                    })
+                    .filter_map(|entry| entry.file_name().into_string().ok())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        for name in new_download_names(&names, &mut seen) {
+            let _ = scan_cli(&dir.join(name));
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
+fn serve() -> ExitCode {
+    let runtime = PathBuf::from("/run/surfos");
+    if fs::create_dir_all(&runtime).is_err() {
+        eprintln!("could not create /run/surfos");
+        return ExitCode::from(1);
+    }
+    let socket_path = runtime.join("breakwater.sock");
+    let _ = fs::remove_file(&socket_path);
+    let listener = match UnixListener::bind(&socket_path) {
+        Ok(listener) => listener,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::from(1);
+        }
+    };
+    for conn in listener.incoming() {
+        let Ok(stream) = conn else { continue };
+        let _ = answer(stream);
+    }
+    ExitCode::SUCCESS
+}
+
+fn answer(stream: UnixStream) -> Result<(), ()> {
+    let mut reader = BufReader::new(stream.try_clone().map_err(|_| ())?);
+    let mut line = String::new();
+    reader.read_line(&mut line).map_err(|_| ())?;
+    let evidence = live_evidence();
+    let events = read_events(&event_log(), 50).unwrap_or_default();
+    let response = handle(&line, &evidence, &events);
+    if let Response::Denied { ref detail } = response {
+        log_event("denied", detail);
+    }
+    if let Ok(request) = serde_json::from_str::<Request>(line.trim()) {
+        match request {
+            Request::Radio { enable } => {
+                if let Ok(argv) = radio_argv("bluetooth.service", enable) {
+                    let _ = Command::new(&argv[0]).args(&argv[1..]).status();
+                }
+            }
+            Request::UsbAllow {
+                vendor,
+                product,
+                serial,
+            } => {
+                if let Ok(rule) = usb_rule(vendor, product, &serial) {
+                    let dir = PathBuf::from("/etc/usbguard/rules.d");
+                    let _ = fs::create_dir_all(&dir);
+                    let path = dir.join(format!("{vendor:04x}-{product:04x}.conf"));
+                    let _ = fs::write(path, format!("{rule}\n"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let text = serde_json::to_string(&response).map_err(|_| ())?;
+    let mut writer = stream;
+    writer.write_all(text.as_bytes()).map_err(|_| ())?;
+    writer.write_all(b"\n").map_err(|_| ())?;
+    Ok(())
+}
+
+fn live_evidence() -> Evidence {
+    let selinux = fs::read_to_string("/sys/fs/selinux/enforce").unwrap_or_default();
+    let mounts = fs::read_to_string("/proc/mounts").unwrap_or_default();
+    let root_opts = mounts
+        .lines()
+        .find(|line| line.split_whitespace().nth(1) == Some("/"))
+        .and_then(|line| line.split_whitespace().nth(3))
+        .unwrap_or("");
+    let shadow = fs::read_to_string("/etc/shadow").unwrap_or_default();
+    let crypttab = fs::read_to_string("/etc/crypttab").unwrap_or_default();
+    let nft = fs::read_to_string("/etc/nftables.conf").unwrap_or_default();
+    let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+    let dnf = fs::read_to_string("/etc/dnf/dnf.conf").unwrap_or_default();
+    let secure =
+        fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").ok();
+    Evidence {
+        root_readonly: mount_is_readonly(root_opts),
+        ostree_booted: Path::new("/run/ostree-booted").exists() || mounts.contains("composefs"),
+        selinux: parse_selinux_enforce(&selinux).to_string(),
+        secure_boot: secure.as_deref().and_then(parse_secure_boot_efivar),
+        measured_boot: Path::new("/sys/class/tpm/tpm0").exists()
+            || Path::new("/dev/tpmrm0").exists(),
+        disk_encrypted: crypttab_uses_encryption(&crypttab),
+        firewall_drop: surfos_breakwater::nft_input_drops(&nft),
+        usbguard: Path::new("/usr/bin/usbguard").exists()
+            || Path::new("/run/usbguard.pid").exists(),
+        update_timer: Path::new("/usr/lib/systemd/system/surfos-tide.timer").exists(),
+        trusted_update_key: trusted_key_present(),
+        telemetry_disabled: dnf_countme_disabled(&dnf)
+            || Path::new("/usr/share/surfos/telemetry-disabled").exists(),
+        root_locked: shadow_root_locked(&shadow),
+        lockdown_cmdline: surfos_breakwater::cmdline_has_lockdown(&cmdline),
+        scanner_available: Path::new("/usr/bin/clamdscan").exists(),
+        developer_mode: Path::new("/usr/lib/surfos/developer-mode").exists(),
+    }
+}
+
+fn trusted_key_present() -> bool {
+    let dir = Path::new("/usr/share/surfos/keys");
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries.filter_map(|e| e.ok()).any(|e| {
+                e.path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext == "pub")
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn home_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn event_log() -> PathBuf {
+    PathBuf::from("/var/lib/surfos/breakwater/events.jsonl")
+}
+
+fn log_event(kind: &str, detail: &str) {
+    let event = Event {
+        time_unix: now_unix(),
+        kind: kind.to_string(),
+        detail: detail.to_string(),
+    };
+    if append_event(&event_log(), &event).is_err() {
+        let fallback = home_dir().join(".local/state/surfos/events.jsonl");
+        let _ = append_event(&fallback, &event);
+    }
+}

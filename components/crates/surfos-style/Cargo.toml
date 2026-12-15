@@ -1,0 +1,21 @@
+[package]
+name = "surfos-style"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SurfOS Wardrobe style switcher"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+surfos-common = { path = "../surfos-common" }
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "surfos-wardrobe"
+path = "src/main.rs"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Abacus
+Comment=Spreadsheets. Saves .xlsx by default.
+Icon=surfos-abacus
+Exec=surfos-harbor launch abacus
+Terminal=false
+Categories=Office;
+StartupNotify=true
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;

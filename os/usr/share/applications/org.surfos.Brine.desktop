@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Brine
+Comment=Edit raster images. Defaults to .png.
+Icon=surfos-brine
+Exec=surfos-harbor launch brine
+Terminal=false
+Categories=Graphics;
+StartupNotify=true
+MimeType=image/png;image/jpeg;

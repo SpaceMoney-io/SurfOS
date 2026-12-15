@@ -1,0 +1,13 @@
+[Unit]
+Description=SurfOS first boot enrollment
+ConditionPathExists=!/var/lib/surfos/enrolled
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/surfos-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

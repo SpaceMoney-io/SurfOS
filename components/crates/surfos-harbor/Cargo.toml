@@ -1,0 +1,19 @@
+[package]
+name = "surfos-harbor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SurfOS application catalog"
+
+[dependencies]
+clap.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+surfos-common = { path = "../surfos-common" }
+thiserror.workspace = true
+
+[[bin]]
+name = "surfos-harbor"
+path = "src/main.rs"

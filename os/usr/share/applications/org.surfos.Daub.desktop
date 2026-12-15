@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Daub
+Comment=Quick painting. Defaults to .png.
+Icon=surfos-daub
+Exec=surfos-harbor launch daub
+Terminal=false
+Categories=Graphics;
+StartupNotify=true
+MimeType=image/png;image/jpeg;

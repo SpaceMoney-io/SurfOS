@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tally
+Comment=Calculator.
+Icon=surfos-tally
+Exec=surfos-harbor launch tally
+Terminal=false
+Categories=Utility;
+StartupNotify=true

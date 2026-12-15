@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SurfOS image. Build context is the repository root:
+#   podman build -f os/Containerfile -t surfos:latest .
+#
+# Fedora bootc is the base because the root filesystem is an immutable,
+# signed image with atomic updates and rollback, and the distribution already
+# enforces SELinux. SurfOS does not carry a second copy of that base.
+
+FROM quay.io/fedora/fedora-bootc:42
+
+ARG SURFOS_DEVELOPER=0
+
+RUN dnf -y install \
+        plasma-desktop \
+        plasma-workspace \
+        plasma-nm \
+        plasma-pa \
+        plasma-systemmonitor \
+        sddm \
+        konsole \
+        breeze \
+        breeze-gtk \
+        breeze-icon-theme \
+        kde-gtk-config \
+        flatpak \
+        xdg-desktop-portal \
+        xdg-desktop-portal-kde \
+        pipewire \
+        pipewire-pulseaudio \
+        wireplumber \
+        NetworkManager \
+        NetworkManager-wifi \
+        nftables \
+        usbguard \
+        clamav \
+        clamav-update \
+        tpm2-tools \
+        clevis \
+        clevis-luks \
+        clevis-pin-tpm2 \
+        clevis-systemd \
+        greenboot \
+        greenboot-default-health-checks \
+        fwupd \
+        udisks2 \
+        audit \
+        policycoreutils \
+        policycoreutils-python-utils \
+        selinux-policy-targeted \
+        chrony \
+        curl \
+        restic \
+        google-noto-sans-fonts \
+        google-noto-serif-fonts \
+        google-noto-sans-mono-fonts \
+        google-noto-emoji-fonts \
+        jetbrains-mono-fonts \
+        cargo \
+        rustc \
+    && dnf -y clean all \
+    && rm -rf /var/cache/dnf /var/log/dnf*.log
+
+COPY components /tmp/surfos/components
+RUN cargo build --release --locked --manifest-path /tmp/surfos/components/Cargo.toml \
+    && for bin in surfos-wardrobe surfos-helm surfos-harbor surfos-breakwater surfos-tide surfos-drydock surfos-jot; do \
+         install -D -m 0755 "/tmp/surfos/components/target/release/${bin}" "/usr/bin/${bin}"; \
+       done \
+    && rm -rf /tmp/surfos /usr/local/cargo/registry
+
+COPY themes/share /usr/share
+COPY os/usr /usr
+COPY os/etc /etc
+COPY apps/catalog.json /usr/share/surfos/catalog.json
+COPY apps/rebrand /usr/share/surfos/rebrand
+
+RUN printf '1\n' > /usr/share/surfos/telemetry-disabled \
+    && mkdir -p /usr/lib/surfos /var/lib/surfos/breakwater /var/lib/surfos/tide /etc/usbguard/rules.d \
+    && if [ "$SURFOS_DEVELOPER" = "1" ]; then \
+         printf '1\n' > /usr/lib/surfos/developer-mode; \
+         dnf -y install gcc git podman toolbox && dnf -y clean all; \
+       else \
+         rm -f /usr/lib/surfos/developer-mode; \
+         dnf -y remove cargo rustc && dnf -y clean all || true; \
+       fi \
+    && passwd -l root \
+    && usermod -s /usr/sbin/nologin root \
+    && (dnf -y remove sudo || true) \
+    && chmod 0755 /usr/libexec/surfos-firstboot /etc/greenboot/check/required.d/01-surfos.sh \
+    && bootc container lint

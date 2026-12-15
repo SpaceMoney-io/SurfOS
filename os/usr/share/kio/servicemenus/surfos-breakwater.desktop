@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+X-KDE-Priority=TopLevel
+Actions=scan
+Icon=surfos-breakwater
+
+[Desktop Action scan]
+Name=Scan with Breakwater
+Icon=surfos-breakwater
+Exec=surfos-breakwater scan %f

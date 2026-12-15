@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sounding
+Comment=Session terminal.
+Icon=surfos-sounding
+Exec=konsole
+Terminal=false
+Categories=System;
+StartupNotify=true

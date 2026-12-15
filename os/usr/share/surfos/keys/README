@@ -1,0 +1,4 @@
+No production public key is stored in git.
+Inject update.pub and catalog.pub at image build time from a key ceremony
+that stays outside this repository. Tide and Harbor refuse updates and
+installs until a key is present.

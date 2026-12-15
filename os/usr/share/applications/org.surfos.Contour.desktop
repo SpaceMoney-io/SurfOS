@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Contour
+Comment=Vector drawings. Defaults to .svg.
+Icon=surfos-contour
+Exec=surfos-harbor launch contour
+Terminal=false
+Categories=Graphics;
+StartupNotify=true
+MimeType=image/svg+xml;

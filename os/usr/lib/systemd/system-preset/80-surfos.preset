@@ -1,0 +1,15 @@
+enable nftables.service
+enable usbguard.service
+enable surfos-breakwater.service
+enable surfos-tide.timer
+enable surfos-firstboot.service
+enable auditd.service
+enable chronyd.service
+disable sshd.service
+disable sshd.socket
+disable abrt-journal-core.service
+disable abrt-oops.service
+disable abrt-xorg.service
+disable bluetooth.service
+disable cups.service
+disable cups.socket
