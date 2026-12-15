@@ -186,6 +186,12 @@ def main() -> int:
         errors.append("browser mozconfig does not disable updater and crash reports")
     if "MOZ_TELEMETRY_REPORTING=" in mozconfig:
         errors.append("telemetry switch must not be assigned in mozconfig")
+    if "--without-wasm-sandboxed-libraries" in mozconfig:
+        errors.append("wasm library sandbox must stay enabled")
+    if "44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5" not in (
+        ROOT / "browser/wasi-sysroot.lock"
+    ).read_text(encoding="utf-8"):
+        errors.append("WASI sysroot pin is missing")
     night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
     if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
         errors.append("Nightwave browser theme is incomplete")

@@ -937,7 +937,9 @@ pub fn branding_is_independent(brand_ftl: &str, mozconfig: &str) -> Result<(), &
             return Err("mozconfig");
         }
     }
-    if mozconfig.contains("MOZ_TELEMETRY_REPORTING=") {
+    if mozconfig.contains("MOZ_TELEMETRY_REPORTING=")
+        || mozconfig.contains("--without-wasm-sandboxed-libraries")
+    {
         return Err("mozconfig");
     }
     Ok(())

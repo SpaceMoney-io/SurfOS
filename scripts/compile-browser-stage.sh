@@ -11,9 +11,33 @@ export SURFOS_BROWSER_KEEP=1
 export PATH="${HOME}/.cargo/bin:${PATH}"
 export SCCACHE_DIR="${SCCACHE_DIR:-${HOME}/.cache/sccache}"
 export RUSTC_WRAPPER="${RUSTC_WRAPPER:-sccache}"
-export CC="${CC:-sccache clang}"
-export CXX="${CXX:-sccache clang++}"
 mkdir -p "$SCCACHE_DIR"
+
+clang_mm() {
+    "$1" --version | sed -n 's/.*clang version \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1
+}
+clang_new_enough() {
+    local ver="$1"
+    [[ -n "$ver" ]] || return 1
+    [[ "$(printf '%s\n22.1\n' "$ver" | sort -V | head -n 1)" == "22.1" ]]
+}
+if ! clang_new_enough "$(clang_mm clang 2>/dev/null || true)" && ! clang_new_enough "$(clang_mm clang-22 2>/dev/null || true)"; then
+    curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 60 \
+        -o /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+    sudo DEBIAN_FRONTEND=noninteractive bash /tmp/llvm.sh 22
+fi
+if clang_new_enough "$(clang_mm clang-22 2>/dev/null || true)"; then
+    host_cc=clang-22
+    host_cxx=clang++-22
+elif clang_new_enough "$(clang_mm clang)"; then
+    host_cc=clang
+    host_cxx=clang++
+else
+    echo "RLBox needs Clang 22.1 or newer for the wasm32-wasip1 target" >&2
+    exit 1
+fi
+export CC="${CC:-sccache $host_cc}"
+export CXX="${CXX:-sccache $host_cxx}"
 
 "$root/scripts/build-browser.sh"
 src="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
@@ -22,11 +46,19 @@ if ! command -v cbindgen >/dev/null 2>&1; then
     cargo install cbindgen
 fi
 if [[ -z "${LIBCLANG_PATH:-}" ]]; then
-    libclang="$(find /usr/lib /usr/lib64 -name 'libclang.so*' -print -quit 2>/dev/null || true)"
+    libclang="$(find /usr/lib/llvm-22 /usr/lib /usr/lib64 -name 'libclang.so*' -print -quit 2>/dev/null || true)"
     if [[ -n "$libclang" ]]; then
         export LIBCLANG_PATH="$(dirname "$libclang")"
     fi
 fi
+wasi_sysroot="$("$root/scripts/install-wasi-sysroot.sh")"
+if [[ ! -f "$wasi_sysroot/include/string.h" || ! -d "$wasi_sysroot/lib/wasm32-wasip1" ]]; then
+    echo "WASI sysroot at $wasi_sysroot is incomplete" >&2
+    exit 1
+fi
+printf 'ac_add_options --with-wasi-sysroot=%s\n' "$wasi_sysroot" >> "$src/surfos.mozconfig"
+echo '#include <string.h>' | "$host_cxx" --target=wasm32-wasip1 --sysroot="$wasi_sysroot" -c -x c++ - -o /tmp/surfos-wasi-check.o
+rm -f /tmp/surfos-wasi-check.o
 export MOZCONFIG="$src/surfos.mozconfig"
 cd "$src"
 if [[ ! -x ./mach ]]; then

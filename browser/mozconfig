@@ -7,7 +7,6 @@ ac_add_options --disable-debug
 ac_add_options --disable-tests
 ac_add_options --disable-crashreporter
 ac_add_options --disable-updater
-ac_add_options --without-wasm-sandboxed-libraries
 ac_add_options --with-app-name=surfos-browser
 ac_add_options --with-app-basename=SurfOSBrowser
 ac_add_options --with-branding=browser/branding/surfos
@@ -17,6 +16,8 @@ ac_add_options --with-unsigned-addon-scopes=app,system
 
 # Telemetry reporting stays off because official branding is not enabled.
 # That switch takes no value, so it is not assigned in this file.
+# RLBox stays on. scripts/compile-browser-stage.sh appends --with-wasi-sysroot
+# after it installs the pinned WASI sysroot.
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-surfos
 mk_add_options MOZ_MAKE_FLAGS="-j2"
 mk_add_options AUTOCLOBBER=1
