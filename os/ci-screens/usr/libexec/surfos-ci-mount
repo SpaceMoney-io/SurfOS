@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Mount the host share used to pace QMP screenshots. CI image only.
+set -euo pipefail
+
+mkdir -p /mnt/ci
+if ! mountpoint -q /mnt/ci; then
+    mount -t 9p -o trans=virtio,version=9p2000.L,msize=104857600 ci /mnt/ci
+fi
+chmod 1777 /mnt/ci
+touch /mnt/ci/mounted

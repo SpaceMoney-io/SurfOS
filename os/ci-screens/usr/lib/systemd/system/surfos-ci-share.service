@@ -1,0 +1,13 @@
+[Unit]
+Description=Mount the CI screenshot share
+ConditionPathExists=/usr/lib/surfos/ci-screens
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/surfos-ci-mount
+
+[Install]
+WantedBy=graphical.target

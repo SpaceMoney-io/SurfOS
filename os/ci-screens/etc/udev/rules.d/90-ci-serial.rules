@@ -1,0 +1,2 @@
+# Let the screenshot tour write status lines to the serial console.
+KERNEL=="ttyS0", MODE="0666"
