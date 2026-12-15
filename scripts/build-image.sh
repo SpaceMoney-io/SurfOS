@@ -25,7 +25,8 @@ else
 fi
 
 tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
+reg_conf="$(mktemp)"
+trap 'rm -f "$tmp" "$reg_conf"; "${podman[@]}" rm -f surfos-registry >/dev/null 2>&1 || true' EXIT
 python3 - "$tmp" <<'PY'
 import os
 import pathlib
@@ -58,15 +59,38 @@ fi
     "$root"
 
 mkdir -p out
-"${podman[@]}" run --rm --privileged \
+# The image builder cannot remount the host's overlay storage on this runner.
+# Hand it the image through a local registry instead.
+cat >"$reg_conf" <<'EOF'
+[[registry]]
+location = "localhost:5000"
+insecure = true
+EOF
+"${podman[@]}" rm -f surfos-registry >/dev/null 2>&1 || true
+"${podman[@]}" run --rm -d --name surfos-registry -p 127.0.0.1:5000:5000 docker.io/library/registry:2
+ready=0
+for _ in $(seq 1 40); do
+    if curl --silent --fail --max-time 2 http://127.0.0.1:5000/v2/ >/dev/null; then
+        ready=1
+        break
+    fi
+    sleep 1
+done
+if [[ "$ready" != 1 ]]; then
+    echo "local image registry did not start" >&2
+    exit 1
+fi
+"${podman[@]}" tag docker.io/library/surfos:latest localhost:5000/surfos:latest
+"${podman[@]}" push --tls-verify=false localhost:5000/surfos:latest
+"${podman[@]}" run --rm --privileged --network host \
     -v "$root/out:/output" \
     -v "$tmp:/config.toml:ro" \
-    -v /var/lib/containers/storage:/var/lib/containers/storage \
+    -v "$reg_conf:/etc/containers/registries.conf.d/050-localhost.conf:ro" \
     quay.io/centos-bootc/bootc-image-builder:latest \
     --type qcow2 \
     --rootfs ext4 \
     --chown "$(id -u):$(id -g)" \
     --config /config.toml \
-    docker.io/library/surfos:latest
+    localhost:5000/surfos:latest
 
 echo "image: $root/out"
