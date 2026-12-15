@@ -25,8 +25,7 @@ else
 fi
 
 tmp="$(mktemp)"
-reg_conf="$(mktemp)"
-trap 'rm -f "$tmp" "$reg_conf"; "${podman[@]}" rm -f surfos-registry >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$tmp"' EXIT
 python3 - "$tmp" <<'PY'
 import os
 import pathlib
@@ -59,38 +58,18 @@ fi
     "$root"
 
 mkdir -p out
-# The image builder cannot remount the host's overlay storage on this runner.
-# Hand it the image through a local registry instead.
-cat >"$reg_conf" <<'EOF'
-[[registry]]
-location = "localhost:5000"
-insecure = true
-EOF
-"${podman[@]}" rm -f surfos-registry >/dev/null 2>&1 || true
-"${podman[@]}" run --rm -d --name surfos-registry -p 127.0.0.1:5000:5000 docker.io/library/registry:2
-ready=0
-for _ in $(seq 1 40); do
-    if curl --silent --fail --max-time 2 http://127.0.0.1:5000/v2/ >/dev/null; then
-        ready=1
-        break
-    fi
-    sleep 1
-done
-if [[ "$ready" != 1 ]]; then
-    echo "local image registry did not start" >&2
-    exit 1
-fi
-"${podman[@]}" tag docker.io/library/surfos:latest localhost:5000/surfos:latest
-"${podman[@]}" push --tls-verify=false localhost:5000/surfos:latest
-"${podman[@]}" run --rm --privileged --network host \
+# The builder remounts container storage inside its own root. A private host
+# mount makes that remount fail with EPERM.
+sudo mount --make-rshared /
+"${podman[@]}" run --rm --privileged \
     -v "$root/out:/output" \
     -v "$tmp:/config.toml:ro" \
-    -v "$reg_conf:/etc/containers/registries.conf.d/050-localhost.conf:ro" \
+    -v /var/lib/containers/storage:/var/lib/containers/storage \
     quay.io/centos-bootc/bootc-image-builder:latest \
     --type qcow2 \
     --rootfs ext4 \
     --chown "$(id -u):$(id -g)" \
     --config /config.toml \
-    localhost:5000/surfos:latest
+    docker.io/library/surfos:latest
 
 echo "image: $root/out"
