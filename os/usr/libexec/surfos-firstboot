@@ -3,17 +3,54 @@
 set -euo pipefail
 
 if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdline 2>/dev/null; then
+    report() { printf '%s\n' "$*" > /dev/ttyS0 || true; }
+    ok=1
+    mode="$(getenforce 2>/dev/null || true)"
+    report "getenforce=${mode}"
+    if [[ "$mode" != "Enforcing" ]]; then
+        report "SURFOS-BOOT-FAIL selinux"
+        ok=0
+    fi
+    unlabeled="$(find /usr /etc /boot -xdev -printf '%Z %p\n' 2>/dev/null | grep unlabeled_t | head -n 20 || true)"
+    if [[ -n "$unlabeled" ]]; then
+        report "$unlabeled"
+        report "SURFOS-BOOT-FAIL unlabeled_t"
+        ok=0
+    fi
+    relabel="$(restorecon -n -r /usr /etc /boot 2>/dev/null | grep -E 'Would relabel|unlabeled_t' | head -n 40 || true)"
+    if [[ -n "$relabel" ]]; then
+        report "$relabel"
+        report "SURFOS-BOOT-FAIL restorecon"
+        ok=0
+    fi
     status="$(bootc status 2>&1 || true)"
-    printf '%s\n' "$status" > /dev/ttyS0 || true
+    report "$status"
     image_ref="ghcr.io/spacemoney-io/surfos"
     if [[ -f /usr/lib/surfos/image-ref ]]; then
         image_ref="$(tr -d ' \n' < /usr/lib/surfos/image-ref)"
         image_ref="${image_ref%%:*}"
     fi
-    if printf '%s\n' "$status" | grep -q "$image_ref"; then
-        printf 'SURFOS-BOOT-OK\n' > /dev/ttyS0 || true
-    else
-        printf 'SURFOS-BOOTC-REF-MISSING\n' > /dev/ttyS0 || true
+    policy_state="$(python3 - <<'PY'
+import json
+policy = json.load(open("/etc/containers/policy.json", encoding="utf-8"))
+rules = policy.get("transports", {}).get("docker", {}).get("ghcr.io/spacemoney-io/surfos", [])
+text = json.dumps(rules)
+enforcing = bool(rules) and all(rule.get("type") == "sigstoreSigned" for rule in rules)
+enforcing = enforcing and "insecureAcceptAnything" not in text
+print("policy-enforcing" if enforcing else "policy-open")
+PY
+)" || policy_state="policy-open"
+    report "policy=${policy_state}"
+    if ! printf '%s\n' "$status" | grep -q "$image_ref"; then
+        report "SURFOS-BOOT-FAIL bootc-ref"
+        ok=0
+    fi
+    if [[ "$policy_state" != "policy-enforcing" ]]; then
+        report "SURFOS-BOOT-FAIL policy"
+        ok=0
+    fi
+    if [[ "$ok" == "1" ]]; then
+        report "SURFOS-BOOT-OK"
     fi
 fi
 

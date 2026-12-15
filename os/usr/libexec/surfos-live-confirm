@@ -375,6 +375,10 @@ EOF
         printf 'surfos UUID=%s none luks,discard\n' "$luks_uuid" > "${deploy}/etc/crypttab"
     fi
     chmod 0644 "${deploy}/etc/crypttab"
+    if command -v restorecon >/dev/null 2>&1; then
+        chroot "$deploy" restorecon -R /etc /var /home /root || true
+        restorecon -R /mnt/sysroot/boot || true
+    fi
 
     entry="$(find /mnt/sysroot/boot/loader/entries -name '*.conf' -type f 2>/dev/null | head -n 1 || true)"
     [[ -n "$entry" ]] || { say "The bootloader entry is missing."; exit 1; }

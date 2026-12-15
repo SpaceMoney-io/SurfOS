@@ -280,9 +280,9 @@ def main() -> None:
             text = serial.read_bytes()
             install_at = text.rfind(b"SURFOS-INSTALL-OK")
             boot_at = text.rfind(b"SURFOS-BOOT-OK")
-            if b"SURFOS-BOOTC-REF-MISSING" in text:
+            if b"SURFOS-BOOT-FAIL" in text or b"SURFOS-BOOTC-REF-MISSING" in text:
                 tail = text[-4000:].decode("utf-8", "replace")
-                raise SystemExit(f"installed system is not the signed image\n{tail}")
+                raise SystemExit(f"installed system failed the first-boot check\n{tail}")
             if boot_at > install_at:
                 time.sleep(3)
                 shot(client, args.work, args.shots, f"{args.name}-first-boot")
