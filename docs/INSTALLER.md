@@ -55,7 +55,8 @@ confirmation file only on that path. A dry-run does not write the token.
 packs it as a live system. The disc carries that image as an OCI archive.
 After `ERASE`, the installer prepares LUKS2 and runs `bootc install
 to-filesystem` from the archive, so the installed system is an ostree
-deployment of `quay.io/surfos/desktop`. The disc uses the distribution's
+deployment of `ghcr.io/spacemoney-io/surfos`. That name is this
+repository's package registry. The disc uses the distribution's
 signed shim and kernel, and it includes a legacy BIOS boot image. Leave
 `SURFOS_CI_INSTALL` unset. That variable adds a marker that can install
 without a person at the keyboard, and only when the guest is a test VM
@@ -73,13 +74,23 @@ when KVM and OVMF are installed.
 The signed message is:
 
 ```text
-surfos-image-v1
+surfos-image-v2
 SurfOS
 <version>
 <https url>
+<container image ref>
 <sha256>
 <size>
 ```
+
+The container image ref is `ghcr.io/spacemoney-io/surfos` plus a tag.
+The release workflow pushes that image and signs it with cosign. The
+private key is the `SURFOS_COSIGN_KEY` secret, and its password is
+`SURFOS_COSIGN_PASSWORD`. Neither is stored in git. The matching public
+key is `os/usr/lib/surfos/release.pub`. Container policy refuses this
+image unless that key signed it. Generate the pair outside the repo
+with `cosign generate-key-pair`, copy only `cosign.pub` over
+`release.pub`, and store `cosign.key` as the secret.
 
 ```sh
 export SURFOS_SIGNING_KEY="$(xxd -p -c 64 "$HOME/.surfos-keys/signing.seed")"

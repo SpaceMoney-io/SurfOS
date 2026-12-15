@@ -28,7 +28,7 @@ the processor's boot ROM, and legal compulsion of the image signing key.
 | Threat | Control |
 | --- | --- |
 | Tampered system files | Read-only composefs/ostree root. `/usr` is replaced only by an image update. |
-| Bad update | Tide verifies an ed25519 signature, checks the image name against the configured prefix, and refuses a staged digest that does not match the manifest. Greenboot rolls back if SELinux, the firewall, or the image root is missing. |
+| Bad update | Tide verifies an ed25519 signature, checks the image name is `ghcr.io/spacemoney-io/surfos`, and refuses a staged digest that does not match the manifest. Container policy also requires a cosign signature from the release public key. Greenboot rolls back if SELinux, the firewall, or the image root is missing. |
 | Bootkit | UEFI Secure Boot verifies a signed UKI. The kernel command line is inside that UKI in a sealed build, so a boot-menu edit cannot set permissive mode. |
 | Stolen disk | LUKS2. The installer asks for a passphrase. Enrollment with the TPM plus that PIN is the production default (`systemd-cryptenroll --tpm2-device=auto --tpm2-with-pin=yes`). The TPM alone is not enough. |
 | Stolen running laptop | Measured boot records the UKI. Full memory attacks and an unlocked session are residual risks. |

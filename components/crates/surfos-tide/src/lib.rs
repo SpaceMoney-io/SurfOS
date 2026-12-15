@@ -214,7 +214,7 @@ mod tests {
     fn channel() -> Channel {
         Channel {
             manifest_url: "https://updates.example.invalid/surfos/manifest.json".into(),
-            allowed_image_prefix: "quay.io/surfos/desktop".into(),
+            allowed_image_prefix: surfos_common::IMAGE_REF.into(),
         }
     }
 
@@ -233,7 +233,7 @@ mod tests {
         let body = r#"{
             "product":"surfos",
             "version":"0.2.0",
-            "image":"quay.io/surfos/desktop:0.2.0",
+            "image":"ghcr.io/spacemoney-io/surfos:0.2.0",
             "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "rollback":"automatic"
         }"#;
@@ -251,7 +251,7 @@ mod tests {
         let body = r#"{
             "product":"surfos",
             "version":"0.2.0",
-            "image":"quay.io/surfos/desktop.evil:0.2.0",
+            "image":"ghcr.io/spacemoney-io/surfos.evil:0.2.0",
             "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "rollback":"automatic"
         }"#;
@@ -277,6 +277,21 @@ mod tests {
         assert!(overlay_allowed(false).is_err());
         assert!(overlay_allowed(true).is_ok());
         assert_eq!(overlay_argv(), vec!["bootc", "usroverlay"]);
+    }
+
+    #[test]
+    fn the_shipped_channel_is_this_repository() {
+        let text = include_str!("../../../../os/usr/share/surfos/channel.toml");
+        let channel = load_channel(text).unwrap();
+        assert_eq!(channel.allowed_image_prefix, surfos_common::IMAGE_REF);
+        assert!(image_allowed(
+            surfos_common::IMAGE_REF,
+            &format!("{}:0.1.0", surfos_common::IMAGE_REF)
+        ));
+        assert!(!image_allowed(
+            surfos_common::IMAGE_REF,
+            "quay.io/surfos/desktop:0.1.0"
+        ));
     }
 
     #[test]

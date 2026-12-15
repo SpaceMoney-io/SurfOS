@@ -18,6 +18,8 @@ pub struct ImageManifest {
     pub product: String,
     pub version: String,
     pub url: String,
+    /// Container image the release publishes. The signature covers this.
+    pub image: String,
     pub sha256: String,
     pub size: u64,
     #[serde(default)]
@@ -26,10 +28,11 @@ pub struct ImageManifest {
 
 pub fn manifest_message(manifest: &ImageManifest) -> Vec<u8> {
     format!(
-        "surfos-image-v1\n{}\n{}\n{}\n{}\n{}\n",
+        "surfos-image-v2\n{}\n{}\n{}\n{}\n{}\n{}\n",
         manifest.product.trim(),
         manifest.version.trim(),
         manifest.url.trim(),
+        manifest.image.trim(),
         manifest.sha256.trim().to_ascii_lowercase(),
         manifest.size
     )
@@ -54,6 +57,18 @@ pub fn sign_manifest(secret: &[u8; 32], manifest: &ImageManifest) -> Result<Stri
 pub fn verify_manifest(manifest: &ImageManifest, public: &[u8; 32]) -> Result<(), InstallError> {
     require_https(&manifest.url)?;
     if manifest.product.trim() != "SurfOS" {
+        return Err(InstallError::Signature);
+    }
+    if manifest.image.trim() != surfos_common::IMAGE_REF
+        && !manifest
+            .image
+            .trim()
+            .starts_with(&format!("{}:", surfos_common::IMAGE_REF))
+        && !manifest
+            .image
+            .trim()
+            .starts_with(&format!("{}@", surfos_common::IMAGE_REF))
+    {
         return Err(InstallError::Signature);
     }
     if manifest.sha256.trim().len() != 64
@@ -122,7 +137,9 @@ mod tests {
         let mut manifest = ImageManifest {
             product: "SurfOS".into(),
             version: "0.1.0".into(),
-            url: "https://downloads.example.invalid/surfos/surfos.iso".into(),
+            url: "https://github.com/SpaceMoney-io/SurfOS/releases/download/v0.1.0/surfos.iso"
+                .into(),
+            image: format!("{}:0.1.0", surfos_common::IMAGE_REF),
             sha256: hex::encode(sha2::Sha256::digest(bytes)),
             size: bytes.len() as u64,
             signature: String::new(),
@@ -146,6 +163,12 @@ mod tests {
         let mut bad = signed(b"surfos-image-bytes").0;
         bad.signature.replace_range(0..2, "00");
         assert_eq!(verify_manifest(&bad, &public), Err(InstallError::Signature));
+        let mut swapped = signed(b"surfos-image-bytes").0;
+        swapped.image = "quay.io/surfos/desktop:0.1.0".into();
+        assert_eq!(
+            verify_manifest(&swapped, &public),
+            Err(InstallError::Signature)
+        );
     }
 
     #[test]

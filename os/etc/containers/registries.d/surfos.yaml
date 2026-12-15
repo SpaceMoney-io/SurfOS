@@ -1,0 +1,3 @@
+docker:
+  ghcr.io/spacemoney-io/surfos:
+    use-sigstore-attachments: true

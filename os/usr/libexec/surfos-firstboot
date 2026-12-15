@@ -5,7 +5,7 @@ set -euo pipefail
 if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdline 2>/dev/null; then
     status="$(bootc status 2>&1 || true)"
     printf '%s\n' "$status" > /dev/ttyS0 || true
-    image_ref="quay.io/surfos/desktop"
+    image_ref="ghcr.io/spacemoney-io/surfos"
     if [[ -f /usr/lib/surfos/image-ref ]]; then
         image_ref="$(tr -d ' \n' < /usr/lib/surfos/image-ref)"
         image_ref="${image_ref%%:*}"

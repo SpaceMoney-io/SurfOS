@@ -306,7 +306,7 @@ EOF
     fi
     [[ -n "$archive" ]] || { say "The install image is not on this disc."; exit 1; }
 
-    image_ref="quay.io/surfos/desktop:0.1.0"
+    image_ref="ghcr.io/spacemoney-io/surfos:0.1.0"
     if [[ -f /usr/lib/surfos/image-ref ]]; then
         image_ref="$(tr -d ' \n' < /usr/lib/surfos/image-ref)"
     fi
@@ -338,7 +338,8 @@ EOF
     fi
     [[ -n "$origin" && -f "$origin" ]] || { say "The bootc origin is missing."; exit 1; }
     say "Image origin: $(tr '\n' ' ' < "$origin")"
-    if ! grep -q 'quay.io/surfos/desktop' "$origin"; then
+    prefix="${image_ref%%:*}"
+    if ! grep -q "$prefix" "$origin"; then
         say "The signed image ref is missing."
         exit 1
     fi

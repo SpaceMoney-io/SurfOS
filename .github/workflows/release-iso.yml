@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   publish:
@@ -47,10 +48,12 @@ jobs:
           import json
           import sys
           sha, size, tag = sys.argv[1:]
+          version = tag[1:] if tag.startswith("v") else tag
           manifest = {
               "product": "SurfOS",
-              "version": "0.1.0",
+              "version": version or "0.1.0",
               "url": f"https://github.com/SpaceMoney-io/SurfOS/releases/download/{tag}/surfos.iso",
+              "image": f"ghcr.io/spacemoney-io/surfos:{version or '0.1.0'}",
               "sha256": sha,
               "size": int(size),
               "signature": "",
@@ -68,6 +71,34 @@ jobs:
             exit 2
           fi
           scripts/sign-release.sh out/manifest.json out/image.sig
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Publish and sign the container image
+        env:
+          SURFOS_COSIGN_KEY: ${{ secrets.SURFOS_COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.SURFOS_COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SURFOS_COSIGN_KEY:-}" ]; then
+            echo "Add the SURFOS_COSIGN_KEY secret. It must match os/usr/lib/surfos/release.pub and is not stored in git." >&2
+            exit 2
+          fi
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          podman tag localhost/surfos:latest "ghcr.io/spacemoney-io/surfos:${version}"
+          podman tag localhost/surfos:latest ghcr.io/spacemoney-io/surfos:latest
+          podman push "ghcr.io/spacemoney-io/surfos:${version}"
+          podman push ghcr.io/spacemoney-io/surfos:latest
+          printf '%s' "$SURFOS_COSIGN_KEY" > "$RUNNER_TEMP/cosign.key"
+          chmod 600 "$RUNNER_TEMP/cosign.key"
+          cosign sign --key "$RUNNER_TEMP/cosign.key" --tlog-upload=false --yes \
+            "ghcr.io/spacemoney-io/surfos:${version}"
+          cosign sign --key "$RUNNER_TEMP/cosign.key" --tlog-upload=false --yes \
+            ghcr.io/spacemoney-io/surfos:latest
+          rm -f "$RUNNER_TEMP/cosign.key"
 
       - name: Publish the release files
         uses: softprops/action-gh-release@v2

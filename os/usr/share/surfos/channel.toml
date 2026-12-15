@@ -1,2 +1,2 @@
 manifest_url = "https://updates.example.invalid/surfos/manifest.json"
-allowed_image_prefix = "quay.io/surfos/desktop"
+allowed_image_prefix = "ghcr.io/spacemoney-io/surfos"

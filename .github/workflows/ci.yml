@@ -21,6 +21,11 @@ jobs:
         run: bash -n scripts/*.sh os/usr/libexec/surfos-firstboot os/usr/libexec/install-aibot.sh os/usr/bin/surfos-aibot-enroll os/usr/bin/surfos-aibot-open os/usr/bin/surfos-flagon os/usr/libexec/surfos-live-confirm os/etc/greenboot/check/required.d/01-surfos.sh os/ci-screens/usr/libexec/surfos-ci-tour os/ci-screens/usr/libexec/surfos-ci-mount
       - name: Live installer confirmation
         run: bash scripts/test-live-confirm.sh
+      - name: Unsigned image is rejected
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo podman
+          bash scripts/test-image-policy.sh
       - name: Pinned AI-Bot archive
         run: scripts/verify-aibot-lock.sh
       - name: Rust format

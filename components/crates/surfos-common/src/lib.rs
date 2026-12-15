@@ -14,6 +14,10 @@ use thiserror::Error;
 pub const PRODUCT: &str = "SurfOS";
 pub const VERSION: &str = "0.1.0";
 
+/// Container image published by this repository. The namespace is the
+/// GitHub org that owns the repo, so an outsider cannot register it.
+pub const IMAGE_REF: &str = "ghcr.io/spacemoney-io/surfos";
+
 pub const STYLES: &[&str] = &["crest", "drift", "keel", "lumen", "nightwave"];
 
 /// Settings a running system is not allowed to change.
