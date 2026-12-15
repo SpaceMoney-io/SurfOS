@@ -59,7 +59,7 @@ cp -a "$stage/initrd.img" "$stage/iso/images/initrd.img"
 cp -a "$stage/shimx64.efi" "$stage/iso/EFI/BOOT/BOOTX64.EFI"
 
 live_opts="root=live:CDLABEL=SURFOS rd.live.image rd.live.overlay.overlayfs=1 rd.live.overlay.nouserconfirmprompt systemd.gpt_auto=0 systemd.unit=multi-user.target plymouth.enable=0 enforcing=0 console=tty0 console=ttyS0,115200 surfos.live"
-cat > "$stage/iso/boot/grub/grub.cfg" <<EOF
+cat > "$stage/grub.cfg" <<EOF
 search --label --set=root SURFOS
 set timeout=5
 set default=0
@@ -68,6 +68,10 @@ menuentry "Install SurfOS" {
   initrd /images/initrd.img
 }
 EOF
+cp -a "$stage/grub.cfg" "$stage/iso/boot/grub/grub.cfg"
+mkdir -p "$stage/iso/EFI/fedora"
+cp -a "$stage/grub.cfg" "$stage/iso/EFI/BOOT/grub.cfg"
+cp -a "$stage/grub.cfg" "$stage/iso/EFI/fedora/grub.cfg"
 
 image_mods=(biosdisk iso9660 normal linux search search_fs_file configfile part_gpt part_msdos fat test echo cat reboot gzio)
 if [[ -f "$grub_lib/search_label.mod" ]]; then
@@ -77,30 +81,28 @@ grub-mkimage -d "$grub_lib" -O i386-pc-eltorito \
     -o "$stage/iso/boot/grub/eltorito.img" -p /boot/grub \
     "${image_mods[@]}"
 
-need=$(( $(stat -c %s "$stage/vmlinuz") + $(stat -c %s "$stage/initrd.img") + 16777216 ))
-mb=$(( (need / 1048576) + 1 ))
-if (( mb < 64 )); then
-    mb=64
-fi
-truncate -s "${mb}M" "$stage/efi.img"
-mkfs.vfat -F 32 -n ESPLIVE "$stage/efi.img" >/dev/null
+# El Torito can only describe a boot image under 32 MiB. The kernel and
+# initramfs stay on the ISO; this small image is the signed bootloader.
+truncate -s 16M "$stage/efi.img"
+mkfs.vfat -n ESPLIVE "$stage/efi.img" >/dev/null
 export MTOOLS_SKIP_CHECK=1
 mmd -i "$stage/efi.img" ::/EFI
 mmd -i "$stage/efi.img" ::/EFI/BOOT
-mmd -i "$stage/efi.img" ::/loader
-mmd -i "$stage/efi.img" ::/loader/entries
-mmd -i "$stage/efi.img" ::/images
+mmd -i "$stage/efi.img" ::/EFI/fedora
 mcopy -i "$stage/efi.img" "$stage/shimx64.efi" ::/EFI/BOOT/BOOTX64.EFI
-mcopy -i "$stage/efi.img" "$stage/systemd-bootx64.efi" ::/EFI/BOOT/grubx64.efi
+mcopy -i "$stage/efi.img" "$stage/grubx64.efi" ::/EFI/BOOT/grubx64.efi
+mcopy -i "$stage/efi.img" "$stage/grubx64.efi" ::/EFI/fedora/gcdx64.efi
 if [[ -f "$stage/mmx64.efi" ]]; then
     mcopy -i "$stage/efi.img" "$stage/mmx64.efi" ::/EFI/BOOT/mmx64.efi
 fi
-mcopy -i "$stage/efi.img" "$stage/vmlinuz" ::/images/vmlinuz
-mcopy -i "$stage/efi.img" "$stage/initrd.img" ::/images/initrd.img
-printf 'default surfos\ntimeout 5\n' > "$stage/loader.conf"
-printf 'title Install SurfOS\nlinux /images/vmlinuz\ninitrd /images/initrd.img\noptions %s\n' "$live_opts" > "$stage/surfos.conf"
-mcopy -i "$stage/efi.img" "$stage/loader.conf" ::/loader/loader.conf
-mcopy -i "$stage/efi.img" "$stage/surfos.conf" ::/loader/entries/surfos.conf
+mcopy -i "$stage/efi.img" "$stage/grub.cfg" ::/EFI/BOOT/grub.cfg
+mcopy -i "$stage/efi.img" "$stage/grub.cfg" ::/EFI/fedora/grub.cfg
+esp_bytes="$(stat -c %s "$stage/efi.img")"
+if (( esp_bytes >= 32 * 1024 * 1024 )); then
+    echo "EFI boot image is too large for El Torito." >&2
+    exit 1
+fi
+cp -a "$stage/efi.img" "$stage/iso/EFI/BOOT/efiboot.img"
 
 iso="$root/out/surfos.iso"
 rm -f "$iso"
@@ -115,9 +117,8 @@ xorriso -as mkisofs \
     --grub2-boot-info \
     --grub2-mbr "$mbr" \
     -eltorito-catalog boot/grub/boot.cat \
-    -append_partition 2 0xef "$stage/efi.img" \
     -eltorito-alt-boot \
-    -e '--interval:appended_partition_2:all::' \
+    -e EFI/BOOT/efiboot.img \
     -no-emul-boot \
     -isohybrid-gpt-basdat \
     -o "$iso" \

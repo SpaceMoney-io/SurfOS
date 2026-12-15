@@ -56,6 +56,7 @@ RUN dnf -y install \
         bolt \
         shim-x64 \
         grub2-efi-x64 \
+        grub2-efi-x64-cdboot \
         grub2-pc-modules \
         udisks2 \
         audit \

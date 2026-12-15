@@ -209,11 +209,11 @@ def main() -> None:
         "-device",
         "virtio-blk-pci,drive=hd,bootindex=2",
         "-drive",
-        f"file={args.iso},if=none,id=cd,format=raw,media=cdrom",
+        f"file={args.iso},if=none,id=cd,format=raw",
         "-device",
-        "virtio-scsi-pci,id=scsi0",
+        "qemu-xhci,id=xhci",
         "-device",
-        "scsi-cd,bus=scsi0.0,drive=cd,id=cd0,bootindex=1",
+        "usb-storage,bus=xhci.0,drive=cd,id=cd0,bootindex=1,removable=on",
     ]
     fw = firmware(args.firmware)
     if fw is not None:

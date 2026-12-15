@@ -27,7 +27,7 @@ copy_named() {
 }
 
 copy_named shimx64.efi /stage/shimx64.efi
-copy_named systemd-bootx64.efi /stage/systemd-bootx64.efi
+copy_named gcdx64.efi /stage/grubx64.efi
 mm="$(find /usr /boot -name mmx64.efi -type f -print -quit || true)"
 if [[ -n "$mm" ]]; then
     cp -a "$mm" /stage/mmx64.efi
