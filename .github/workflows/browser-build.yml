@@ -52,6 +52,17 @@ jobs:
           cargo install cbindgen
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      - name: Add swap so the Gecko link is not killed
+        run: |
+          set -euo pipefail
+          if ! sudo swapon --show | grep -q .; then
+            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+
       - name: Compile, hash, and sign
         env:
           SURFOS_SIGNING_KEY: ${{ secrets.SURFOS_SIGNING_KEY }}
@@ -61,6 +72,15 @@ jobs:
           # shellcheck disable=SC1090
           source "$HOME/.cargo/env"
           scripts/compile-browser-stage.sh
+
+      - name: Upload the compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surfos-browser-compile-log
+          path: ${{ runner.temp }}/surfos-browser-build/mach-*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Publish the pinned engine
         if: success()

@@ -101,10 +101,19 @@ obj="$src/obj-surfos/dist/bin"
 produced=0
 for stage in 1 2 3 4 5 6; do
     echo "compile stage ${stage}"
+    stage_log="$work/mach-stage-${stage}.log"
     set +e
-    timeout --signal=TERM 45m ./mach build
+    timeout --signal=TERM 45m ./mach build >"$stage_log" 2>&1 &
+    mach_pid=$!
+    while kill -0 "$mach_pid" 2>/dev/null; do
+        echo "stage ${stage} still building $(date -u +%H:%M:%S) log=$(wc -l <"$stage_log" 2>/dev/null || echo 0)"
+        sleep 30
+    done
+    wait "$mach_pid"
     code=$?
     set -e
+    echo "stage ${stage} exited ${code}"
+    tail -n 40 "$stage_log" || true
     if [[ -x "$obj/surfos-browser" ]]; then
         produced=1
         break

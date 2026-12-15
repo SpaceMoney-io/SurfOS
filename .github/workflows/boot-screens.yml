@@ -80,6 +80,7 @@ jobs:
           name: surfos-screens
           path: |
             screens/png/*.png
+            screens/share/*.png
             screens/logs/**
             screens/serial.log
             screens/share/tour.log
