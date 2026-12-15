@@ -9,9 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use surfos_browser::{
-    browser_card, destroy_session, persistent_session, prepare_session, sandbox_argv,
-    state_from_paths, style_from_colorscheme, style_from_marker, BrowserState, LaunchPlan,
-    ENGINE_PATH, UBLOCK_PATH,
+    browser_card, destroy_session, launch_urls, persistent_session, prepare_session,
+    resolve_engine, sandbox_argv, sign_bytes, state_from_paths, style_from_colorscheme,
+    style_from_marker, verify_bytes, BrowserState, LaunchPlan, ENGINE_PATH, UBLOCK_PATH,
 };
 
 #[derive(Parser)]
@@ -26,6 +26,15 @@ struct Cli {
     /// Print the sandbox plan and exit.
     #[arg(long)]
     check: bool,
+    /// Write an ed25519 signature of this file to stdout. The key is SURFOS_SIGNING_KEY.
+    #[arg(long)]
+    sign: Option<PathBuf>,
+    /// Print the ed25519 public key for SURFOS_SIGNING_KEY.
+    #[arg(long)]
+    public_key: bool,
+    /// Verify SURFOS_ENGINE_SIGNATURE against this file and SURFOS_ENGINE_PUBLIC_KEY.
+    #[arg(long)]
+    verify: Option<PathBuf>,
     #[arg(long, default_value = "/usr/share/surfos/browser/source")]
     share: PathBuf,
     #[arg(long, default_value = ENGINE_PATH)]
@@ -36,6 +45,15 @@ struct Cli {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if cli.public_key {
+        return print_public_key();
+    }
+    if let Some(path) = &cli.sign {
+        return sign_file(path);
+    }
+    if let Some(path) = &cli.verify {
+        return verify_file(path);
+    }
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
@@ -47,6 +65,20 @@ fn main() -> ExitCode {
     );
     if cli.status {
         print_status(&state);
+    }
+    let resolved = resolve_engine(&cli.engine, &[]);
+    let Some((engine_path, fallback)) = resolved else {
+        eprintln!("no browser binary is installed");
+        return if cli.status && !cli.check {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        };
+    };
+    if fallback {
+        eprintln!(
+            "FALLBACK MODE: launching the distribution ESR package with SurfOS policies. This is not the SurfOS Browser build."
+        );
     }
     let style = active_style(&home);
     let css = fs::read_to_string(cli.share.join("themes").join(&style).join("userChrome.css"))
@@ -108,13 +140,17 @@ fn main() -> ExitCode {
     }
     let plan = LaunchPlan {
         disposable: cli.disposable,
-        engine: cli.engine.clone(),
         session_dir: session.clone(),
         downloads,
         ro_binds,
         sockets,
         dri: Path::new("/dev/dri").is_dir(),
-        urls: cli.urls.clone(),
+        engine: engine_path,
+        urls: launch_urls(
+            fallback,
+            &format!("file://{}", cli.share.join("fallback.html").display()),
+            &cli.urls,
+        ),
     };
     let argv = match sandbox_argv(&plan) {
         Ok(argv) => argv,
@@ -140,10 +176,24 @@ fn main() -> ExitCode {
             },
             ..plan.clone()
         }) {
-            return launch(&cli, &session, plan.downloads.as_deref(), &css, relaunch);
+            return launch(
+                &cli,
+                &session,
+                plan.downloads.as_deref(),
+                &css,
+                fallback,
+                relaunch,
+            );
         }
     }
-    launch(&cli, &session, plan.downloads.as_deref(), &css, argv)
+    launch(
+        &cli,
+        &session,
+        plan.downloads.as_deref(),
+        &css,
+        fallback,
+        argv,
+    )
 }
 
 fn launch(
@@ -151,20 +201,14 @@ fn launch(
     session: &Path,
     downloads: Option<&Path>,
     css: &str,
+    fallback: bool,
     argv: Vec<String>,
 ) -> ExitCode {
-    if !cli.engine.is_file() {
-        eprintln!(
-            "SurfOS Browser engine is not installed at {}. The overlay and recipe are on this image; a full Gecko compile has not been packaged.",
-            cli.engine.display()
-        );
-        return ExitCode::from(1);
-    }
     if !Path::new("/usr/bin/bwrap").is_file() {
         eprintln!("confinement helper is not installed");
         return ExitCode::from(1);
     }
-    if prepare_session(session, css).is_err() {
+    if prepare_session(session, css, fallback).is_err() {
         eprintln!("could not prepare the browser profile");
         return ExitCode::from(1);
     }
@@ -180,6 +224,100 @@ fn launch(
         Ok(status) => ExitCode::from(status.code().unwrap_or(1) as u8),
         Err(err) => {
             eprintln!("{err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn signing_secret() -> Result<[u8; 32], ExitCode> {
+    let Some(secret_hex) = std::env::var_os("SURFOS_SIGNING_KEY") else {
+        eprintln!("SURFOS_SIGNING_KEY is not set");
+        return Err(ExitCode::from(2));
+    };
+    match surfos_common::attest::parse_hex_fixed::<32>(secret_hex.to_string_lossy().trim()) {
+        Ok(secret) => Ok(secret),
+        Err(_) => {
+            eprintln!("SURFOS_SIGNING_KEY must be 32 bytes of hex");
+            Err(ExitCode::from(2))
+        }
+    }
+}
+
+fn print_public_key() -> ExitCode {
+    let secret = match signing_secret() {
+        Ok(secret) => secret,
+        Err(code) => return code,
+    };
+    if secret == surfos_common::attest::TEST_SEED {
+        eprintln!("refusing the public test seed");
+        return ExitCode::from(2);
+    }
+    let public = surfos_common::attest::public_from_secret(&secret);
+    println!("{}", hex_public(&public));
+    ExitCode::SUCCESS
+}
+
+fn hex_public(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn sign_file(path: &Path) -> ExitCode {
+    let secret = match signing_secret() {
+        Ok(secret) => secret,
+        Err(code) => return code,
+    };
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::from(1);
+        }
+    };
+    match sign_bytes(&secret, &bytes) {
+        Ok(signature) => {
+            println!("{signature}");
+            ExitCode::SUCCESS
+        }
+        Err(_) => {
+            eprintln!("refusing this signing key");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn verify_file(path: &Path) -> ExitCode {
+    let Some(public) = std::env::var_os("SURFOS_ENGINE_PUBLIC_KEY") else {
+        eprintln!("SURFOS_ENGINE_PUBLIC_KEY is not set");
+        return ExitCode::from(2);
+    };
+    let Some(signature) = std::env::var_os("SURFOS_ENGINE_SIGNATURE") else {
+        eprintln!("SURFOS_ENGINE_SIGNATURE is not set");
+        return ExitCode::from(2);
+    };
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::from(1);
+        }
+    };
+    match verify_bytes(
+        public.to_string_lossy().trim(),
+        &bytes,
+        signature.to_string_lossy().trim(),
+    ) {
+        Ok(()) => {
+            println!("signature ok");
+            ExitCode::SUCCESS
+        }
+        Err(_) => {
+            eprintln!("signature rejected");
             ExitCode::from(1)
         }
     }

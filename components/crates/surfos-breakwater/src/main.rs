@@ -472,6 +472,7 @@ fn live_evidence() -> Evidence {
         browser_ublock: browser.ublock_installed,
         browser_themes: browser.themes_ready,
         browser_engine: browser.engine_present,
+        browser_fallback: browser.fallback_present,
     }
 }
 

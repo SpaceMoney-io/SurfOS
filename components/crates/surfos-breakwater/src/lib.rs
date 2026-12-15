@@ -65,6 +65,7 @@ pub struct Evidence {
     pub browser_ublock: bool,
     pub browser_themes: bool,
     pub browser_engine: bool,
+    pub browser_fallback: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -179,15 +180,17 @@ pub fn evaluate(evidence: &Evidence) -> Posture {
                 && evidence.browser_confined
                 && evidence.browser_pinned
                 && evidence.browser_ublock
-                && evidence.browser_themes,
+                && evidence.browser_themes
+                && (evidence.browser_engine || evidence.browser_fallback),
             format!(
-                "policy={} confined={} pin={} blocker={} themes={} engine={}",
+                "policy={} confined={} pin={} blocker={} themes={} engine={} fallback={}",
                 evidence.browser_policy,
                 evidence.browser_confined,
                 evidence.browser_pinned,
                 evidence.browser_ublock,
                 evidence.browser_themes,
-                evidence.browser_engine
+                evidence.browser_engine,
+                evidence.browser_fallback
             ),
         ),
         check(
@@ -647,6 +650,7 @@ mod tests {
             browser_ublock: true,
             browser_themes: true,
             browser_engine: false,
+            browser_fallback: true,
         }
     }
 

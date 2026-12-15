@@ -387,17 +387,22 @@ shot_command harbor "surfos-harbor list"
 shot_command breakwater-firmware "surfos-breakwater firmware; printf '\n'; surfos-breakwater report"
 shot_command tide "surfos-tide fetch || true"
 shot_command browser-status "surfos-browser --status"
-shot_command browser-disposable "surfos-browser --disposable --check"
-mkdir -p "$HOME/.local/share/surfos/ci-qute/config"
-pkill -x qutebrowser >/dev/null 2>&1 || true
-sleep 0.5
-qutebrowser --basedir "$HOME/.local/share/surfos/ci-qute" \
-    --qt-arg name surfos \
-    "file:///usr/share/surfos/browser/source/overlay/browser/extensions/surfos/extension/dashboard.html" \
-    >>/tmp/surfos-ci-tour.log 2>&1 &
-sleep 6
-signal_shot browser-dashboard
-pkill -x qutebrowser >/dev/null 2>&1 || true
+mode="$(cat /usr/lib/surfos/browser/MODE 2>/dev/null || echo fallback)"
+if [[ "$mode" == native ]]; then
+    page="file:///usr/share/surfos/browser/source/overlay/browser/extensions/surfos/extension/dashboard.html"
+else
+    page="file:///usr/share/surfos/browser/source/fallback.html"
+fi
+if [[ -s /usr/lib/surfos/browser/FALLBACK_BIN ]]; then
+    pkill -f "$(cat /usr/lib/surfos/browser/FALLBACK_BIN)" >/dev/null 2>&1 || true
+fi
+surfos-browser "$page" >>/tmp/surfos-ci-tour.log 2>&1 &
+sleep 25
+signal_shot browser-window
+if [[ -s /usr/lib/surfos/browser/FALLBACK_BIN ]]; then
+    pkill -f "$(cat /usr/lib/surfos/browser/FALLBACK_BIN)" >/dev/null 2>&1 || true
+fi
+pkill -f 'surfos-browser ' >/dev/null 2>&1 || true
 sleep 0.5
 
 pass="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"

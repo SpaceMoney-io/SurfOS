@@ -210,6 +210,7 @@ mod tests {
             policies_locked: true,
             confined: true,
             engine_present: false,
+            fallback_present: true,
             ublock_pinned: true,
             ublock_installed: true,
             themes_ready: true,

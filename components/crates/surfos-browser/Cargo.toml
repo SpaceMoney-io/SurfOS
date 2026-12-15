@@ -9,6 +9,7 @@ description = "SurfOS Browser launcher, policy checks, and confinement plan"
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
+surfos-common = { path = "../surfos-common" }
 thiserror.workspace = true
 
 [dev-dependencies]

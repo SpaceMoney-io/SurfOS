@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=SurfOS Browser
-Comment=Browse the web. Protections stay on.
+Comment=Browse the web. Fallback mode is labeled when the independent build is not installed.
 Icon=surfos-browser
 Exec=surfos-browser %U
 Terminal=false

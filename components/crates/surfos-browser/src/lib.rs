@@ -15,6 +15,23 @@ use thiserror::Error;
 
 pub const ENGINE_PATH: &str = "/usr/lib/surfos/browser/lib/surfos-browser";
 pub const UBLOCK_PATH: &str = "/usr/lib/surfos/browser/extensions/uBlock0@raymondhill.net.xpi";
+pub const FALLBACK_PATHS: &[&str] = &[
+    "/usr/bin/firefox-esr",
+    "/usr/lib64/firefox-esr/firefox",
+    "/usr/lib64/firefox-esr/firefox-esr",
+    "/usr/bin/firefox",
+    "/usr/lib64/firefox/firefox",
+];
+pub const FALLBACK_CHROME: &str = r#"
+#nav-bar::before {
+  content: "FALLBACK MODE — Firefox ESR from the distribution package, with SurfOS policies. This is not the SurfOS Browser build.";
+  display: block;
+  background: #d4784e;
+  color: #1c2428;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+"#;
 pub const BROWSER_LIMIT: &str = "\
 No browser is perfectly safe. A page can still attack the engine, and a sandbox escape can reach the user. \
 Disposable windows drop that window's profile when they close. They do not make a risky page safe. \
@@ -51,6 +68,7 @@ pub struct BrowserState {
     pub policies_locked: bool,
     pub confined: bool,
     pub engine_present: bool,
+    pub fallback_present: bool,
     pub ublock_pinned: bool,
     pub ublock_installed: bool,
     pub themes_ready: bool,
@@ -665,11 +683,82 @@ fn path_has_newline(path: &Path) -> bool {
     path.display().to_string().contains('\n')
 }
 
-pub fn prepare_session(session: &Path, css: &str) -> Result<(), LaunchError> {
+/// Native build wins. Otherwise the first existing distribution ESR binary is fallback.
+pub fn resolve_engine(native: &Path, extras: &[PathBuf]) -> Option<(PathBuf, bool)> {
+    if native.is_file() {
+        return Some((native.to_path_buf(), false));
+    }
+    for path in extras {
+        if path.is_file() {
+            return Some((path.clone(), true));
+        }
+    }
+    for candidate in FALLBACK_PATHS {
+        let path = PathBuf::from(candidate);
+        if path.is_file() {
+            return Some((path, true));
+        }
+    }
+    None
+}
+
+pub fn launch_urls(fallback: bool, notice: &str, urls: &[String]) -> Vec<String> {
+    if !fallback {
+        return urls.to_vec();
+    }
+    if urls.is_empty() {
+        return vec![notice.to_string()];
+    }
+    if urls.iter().any(|url| url.contains("fallback.html")) {
+        return urls.to_vec();
+    }
+    let mut out = vec![notice.to_string()];
+    out.extend(urls.iter().cloned());
+    out
+}
+
+pub fn sign_bytes(secret: &[u8; 32], bytes: &[u8]) -> Result<String, LaunchError> {
+    if secret == &surfos_common::attest::TEST_SEED || secret.iter().all(|byte| *byte == 0) {
+        return Err(LaunchError::Denied);
+    }
+    let signature = surfos_common::attest::sign(secret, bytes).map_err(|_| LaunchError::Denied)?;
+    Ok(hex_encode(&signature))
+}
+
+pub fn verify_bytes(
+    public_hex: &str,
+    bytes: &[u8],
+    signature_hex: &str,
+) -> Result<(), LaunchError> {
+    let public: [u8; 32] =
+        surfos_common::attest::parse_hex_fixed(public_hex).map_err(|_| LaunchError::Denied)?;
+    let signature: [u8; 64] =
+        surfos_common::attest::parse_hex_fixed(signature_hex).map_err(|_| LaunchError::Denied)?;
+    surfos_common::attest::verify(&public, bytes, &signature).map_err(|_| LaunchError::Denied)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+pub fn prepare_session(session: &Path, css: &str, fallback: bool) -> Result<(), LaunchError> {
     let chrome = session.join("profile/chrome");
     fs::create_dir_all(&chrome).map_err(|_| LaunchError::Io)?;
     fs::create_dir_all(session.join("Downloads")).map_err(|_| LaunchError::Io)?;
-    fs::write(chrome.join("userChrome.css"), css).map_err(|_| LaunchError::Io)?;
+    let mut sheet = css.to_string();
+    if fallback {
+        if !sheet.ends_with('\n') {
+            sheet.push('\n');
+        }
+        sheet.push_str(FALLBACK_CHROME);
+    }
+    fs::write(chrome.join("userChrome.css"), sheet).map_err(|_| LaunchError::Io)?;
     fs::write(
         session.join("profile/user.js"),
         "user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\n",
@@ -692,10 +781,12 @@ pub fn destroy_session(session: &Path) -> Result<(), LaunchError> {
 pub fn state_from_paths(share: &Path, engine: &Path, bwrap: &Path, ublock: &Path) -> BrowserState {
     let policy = fs::read_to_string(share.join("policies/policies.json")).unwrap_or_default();
     let lock = fs::read_to_string(share.join("ESR.lock")).unwrap_or_default();
+    let resolved = resolve_engine(engine, &[]);
     BrowserState {
         policies_locked: policies_locked(&policy),
         confined: bwrap.is_file(),
-        engine_present: engine.is_file(),
+        engine_present: resolved.as_ref().is_some_and(|(_, fallback)| !*fallback),
+        fallback_present: resolved.as_ref().is_some_and(|(_, fallback)| *fallback),
         ublock_pinned: parse_lock(&lock).is_ok(),
         ublock_installed: ublock.is_file(),
         themes_ready: themes_ready(share),
@@ -742,6 +833,16 @@ pub fn browser_card(state: &BrowserState) -> BrowserCard {
                 "engine binary from the ESR overlay build",
             ),
             row(
+                "fallback",
+                state.fallback_present,
+                "distribution ESR package, labeled fallback mode",
+            ),
+            row(
+                "runnable",
+                state.engine_present || state.fallback_present,
+                "a browser binary is installed",
+            ),
+            row(
                 "disposable",
                 state.confined,
                 "Disposable window deletes its profile on close",
@@ -764,6 +865,7 @@ pub fn posture_ok(state: &BrowserState) -> bool {
         && state.ublock_pinned
         && state.ublock_installed
         && state.themes_ready
+        && (state.engine_present || state.fallback_present)
 }
 
 pub fn local_sidebar_only(manifest: &str, sidebar: &str, html: &str) -> Result<(), &'static str> {
@@ -940,8 +1042,9 @@ mod tests {
     fn disposable_session_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let session = dir.path().join("thrown");
-        prepare_session(&session, "body { color: #00E5FF; }").unwrap();
-        assert!(session.join("profile/chrome/userChrome.css").is_file());
+        prepare_session(&session, "body { color: #00E5FF; }", true).unwrap();
+        let sheet = fs::read_to_string(session.join("profile/chrome/userChrome.css")).unwrap();
+        assert!(sheet.contains("FALLBACK MODE"));
         destroy_session(&session).unwrap();
         assert!(!session.exists());
         assert!(destroy_session(Path::new("/")).is_err());
@@ -953,6 +1056,7 @@ mod tests {
             policies_locked: true,
             confined: true,
             engine_present: false,
+            fallback_present: true,
             ublock_pinned: true,
             ublock_installed: true,
             themes_ready: true,
@@ -966,6 +1070,31 @@ mod tests {
             .contains("perfectly safe browser"));
         assert!(posture_ok(&state));
         assert!(!card.rows.iter().find(|row| row.id == "engine").unwrap().ok);
+        assert!(
+            card.rows
+                .iter()
+                .find(|row| row.id == "runnable")
+                .unwrap()
+                .ok
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let native = dir.path().join("surfos-browser");
+        let fallback = dir.path().join("esr-bin");
+        fs::write(&fallback, b"bin").unwrap();
+        let (path, is_fallback) = resolve_engine(&native, std::slice::from_ref(&fallback)).unwrap();
+        assert!(is_fallback);
+        assert_eq!(path, fallback);
+        fs::write(&native, b"bin").unwrap();
+        let (path, is_fallback) = resolve_engine(&native, &[fallback]).unwrap();
+        assert!(!is_fallback);
+        assert_eq!(path, native);
+        let notice = "file:///usr/share/surfos/browser/source/fallback.html";
+        assert_eq!(launch_urls(true, notice, &[]), vec![notice.to_string()]);
+        let secret = [9u8; 32];
+        let signature = sign_bytes(&secret, b"engine").unwrap();
+        let public = hex_encode(&surfos_common::attest::public_from_secret(&secret));
+        assert!(verify_bytes(&public, b"engine", &signature).is_ok());
+        assert!(sign_bytes(&surfos_common::attest::TEST_SEED, b"engine").is_err());
         let mut missing = state.clone();
         missing.engine_present = true;
         missing.policies_locked = false;

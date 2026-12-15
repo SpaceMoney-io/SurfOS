@@ -37,6 +37,8 @@ ALLOW_PREFIXES = (
     "scripts/build-browser.sh",
     "scripts/check-esr-update.sh",
     "scripts/fetch-ublock.sh",
+    "scripts/install-browser-engine.sh",
+    "scripts/compile-browser-stage.sh",
     ".github/workflows/browser-build.yml",
     ".github/workflows/esr-watch.yml",
     "LICENSE-APACHE",
@@ -185,6 +187,12 @@ def main() -> int:
     night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
     if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
         errors.append("Nightwave browser theme is incomplete")
+    fallback = (ROOT / "browser/fallback.html").read_text(encoding="utf-8")
+    if "Fallback mode" not in fallback:
+        errors.append("fallback page is missing its label")
+    engine_lock = (ROOT / "browser/engine.lock").read_text(encoding="utf-8")
+    if 'mode = "fallback"' not in engine_lock and "sha256" not in engine_lock:
+        errors.append("engine lock has neither a fallback mode nor a pin")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)

@@ -85,10 +85,12 @@ Parchment annotates PDFs. It is not a full page-layout rewriter.
 
 SurfOS Browser confines the engine to its profile and to Downloads, locks
 the content sandbox at its maximum level, and deletes a disposable profile
-when that window closes. No browser is perfectly safe. A page can still
-attack the engine, and a sandbox escape can reach the user. Safe Browsing
-stays on and contacts its provider. DNS over HTTPS defaults to Quad9 and
-can be changed. Details and the trademark boundary are in docs/BROWSER.md.
+when that window closes. If the independent build is not installed, the
+same launcher runs the distribution ESR package and labels the window as
+fallback mode. No browser is perfectly safe. A page can still attack the
+engine, and a sandbox escape can reach the user. Safe Browsing stays on
+and contacts its provider. DNS over HTTPS defaults to Quad9 and can be
+changed. Details and the trademark boundary are in docs/BROWSER.md.
 
 ## Local agent
 

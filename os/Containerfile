@@ -96,6 +96,8 @@ COPY apps/catalog.json /usr/share/surfos/catalog.json
 COPY apps/rebrand /usr/share/surfos/rebrand
 COPY browser /usr/share/surfos/browser/source
 COPY scripts/fetch-ublock.sh /usr/libexec/surfos-fetch-ublock
+COPY scripts/install-browser-engine.sh /usr/libexec/surfos-install-browser
+COPY browser/engine /tmp/surfos-engine
 COPY os/ci-screens /tmp/ci-screens
 
 RUN --mount=type=secret,id=surfos-pass,required=false \
@@ -114,7 +116,7 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
     && passwd -l root \
     && usermod -s /usr/sbin/nologin root \
     && (dnf -y remove sudo || true) \
-    && chmod 0755 /usr/libexec/surfos-firstboot /usr/libexec/install-aibot.sh /usr/libexec/surfos-fetch-ublock /usr/bin/surfos-aibot-enroll /usr/bin/surfos-aibot-open /usr/bin/surfos-flagon /usr/libexec/surfos-live-confirm /etc/greenboot/check/required.d/01-surfos.sh \
+    && chmod 0755 /usr/libexec/surfos-firstboot /usr/libexec/install-aibot.sh /usr/libexec/surfos-fetch-ublock /usr/libexec/surfos-install-browser /usr/bin/surfos-aibot-enroll /usr/bin/surfos-aibot-open /usr/bin/surfos-flagon /usr/libexec/surfos-live-confirm /etc/greenboot/check/required.d/01-surfos.sh \
     && if [ "$SURFOS_CI_INSTALL" = "1" ]; then \
          printf '1\n' > /usr/lib/surfos/ci-unattended; \
        else \
@@ -122,6 +124,8 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
        fi \
     && install -d /usr/lib/surfos/browser/extensions \
     && /usr/libexec/surfos-fetch-ublock /usr/share/surfos/browser/source/ESR.lock /usr/lib/surfos/browser/extensions \
+    && /usr/libexec/surfos-install-browser /usr/share/surfos/browser/source /tmp/surfos-engine \
+    && dnf -y clean all \
     && mkdir -p /etc/systemd/system/multi-user.target.wants \
                 /etc/systemd/system/graphical.target.wants \
                 /etc/systemd/system/timers.target.wants \
