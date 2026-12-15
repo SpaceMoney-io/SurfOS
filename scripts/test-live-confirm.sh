@@ -61,4 +61,9 @@ printf 'correct-horse' >"$fw/pass/raw"
 printf 'nvme0n1' >"$fw/disk/raw"
 SURFOS_SYS_BLOCK="$block" SURFOS_STAMP="$stamp" SURFOS_FW_CFG="$tmp/fw" "$script" --unattended --fw-cfg "$tmp/fw"
 grep -q 'drives=nvme0n1' "$stamp"
+grep -q 'bootc install to-filesystem' "$script"
+if grep -q 'tar --one-file-system' "$script"; then
+    echo "the installer must not copy the live root" >&2
+    exit 1
+fi
 echo "live installer confirmation checks passed"

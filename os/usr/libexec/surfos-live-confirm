@@ -245,141 +245,155 @@ apply_install() {
     trap 'code=$?; say "SURFOS-INSTALL-FAIL ${code}"; exit "$code"' ERR
 
     say "Erasing ${target} and installing SurfOS."
+    # The kernel and initramfs stay on an unencrypted /boot. The root is LUKS2.
     sfdisk --wipe always --wipe-partitions always "$disk" <<EOF
 label: gpt
 size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP
+size=2GiB, type=BC13C2FF-59E6-4262-A352-B275FD6F7172, name=boot
 type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=root
 EOF
     blockdev --rereadpt "$disk" || true
     udevadm settle || true
     esp=""
+    local bootp=""
     for _try in 1 2 3 4 5 6 7 8 9 10; do
-        if [[ -b "${disk}p1" && -b "${disk}p2" ]]; then
+        if [[ -b "${disk}p1" && -b "${disk}p2" && -b "${disk}p3" ]]; then
             esp="${disk}p1"
-            rootp="${disk}p2"
+            bootp="${disk}p2"
+            rootp="${disk}p3"
             break
         fi
-        if [[ -b "${disk}1" && -b "${disk}2" ]]; then
+        if [[ -b "${disk}1" && -b "${disk}2" && -b "${disk}3" ]]; then
             esp="${disk}1"
-            rootp="${disk}2"
+            bootp="${disk}2"
+            rootp="${disk}3"
             break
         fi
         sleep 0.5
         udevadm settle || true
     done
-    [[ -n "$esp" ]] || { say "Partitions did not appear."; exit 1; }
+    [[ -n "$esp" && -n "$bootp" ]] || { say "Partitions did not appear."; exit 1; }
 
     say "Formatting the encrypted disk."
     printf '%s' "$passphrase" | cryptsetup luksFormat --type luks2 --batch-mode \
         --pbkdf argon2id --pbkdf-memory 131072 --key-file - "$rootp"
     printf '%s' "$passphrase" | cryptsetup open --key-file - "$rootp" surfos-root
-    mkfs.ext4 -F -L surfos-root /dev/mapper/surfos-root
+    if ! mkfs.ext4 -F -O verity -L surfos-root /dev/mapper/surfos-root; then
+        mkfs.ext4 -F -L surfos-root /dev/mapper/surfos-root
+    fi
+    mkfs.ext4 -F -L surfos-boot "$bootp"
     mkfs.vfat -F 32 -n SURFESP "$esp"
     mkdir -p /mnt/sysroot
     mount /dev/mapper/surfos-root /mnt/sysroot
+    mkdir -p /mnt/sysroot/boot
+    mount "$bootp" /mnt/sysroot/boot
     mkdir -p /mnt/sysroot/boot/efi
     mount "$esp" /mnt/sysroot/boot/efi
 
-    src=/run/rootfsbase
-    if [[ ! -d "$src/usr" ]]; then
-        src=/
+    local archive="" candidate live_mount image_ref deploy origin entry
+    local initrd_rel initrd_path kver
+    for candidate in /run/initramfs/live/images/surfos.oci; do
+        if [[ -f "$candidate" ]]; then
+            archive="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$archive" ]]; then
+        live_mount="$(findmnt -n -o TARGET -S LABEL=SURFOS | head -n 1 || true)"
+        if [[ -n "$live_mount" && -f "${live_mount}/images/surfos.oci" ]]; then
+            archive="${live_mount}/images/surfos.oci"
+        fi
     fi
-    say "Copying SurfOS from ${src}."
-    # Stay on one filesystem so the copy does not walk into the disk it is
-    # writing, or into /proc, /sys, /dev, or /run. A changed file while the
-    # live system is running is not a failed install.
-    set +e
-    tar --one-file-system --warning=no-file-changed --ignore-failed-read \
-        -C "$src" \
-        --exclude=./proc --exclude=./sys --exclude=./dev --exclude=./run \
-        --exclude=./tmp --exclude=./mnt --exclude=./var/tmp \
-        -cf - . | tar -C /mnt/sysroot -xf -
-    copy_status=$?
-    set -e
-    if [[ "$copy_status" -gt 1 ]]; then
-        say "Copy failed (${copy_status})."
-        exit "$copy_status"
-    fi
-    say "Copy finished."
-    mkdir -p /mnt/sysroot/proc /mnt/sysroot/sys /mnt/sysroot/dev /mnt/sysroot/run \
-        /mnt/sysroot/tmp /mnt/sysroot/mnt /mnt/sysroot/boot/efi/surfos \
-        /mnt/sysroot/boot/efi/EFI/BOOT /mnt/sysroot/boot/efi/loader/entries
-    mount --bind /proc /mnt/sysroot/proc
-    mount --bind /sys /mnt/sysroot/sys
-    mount --bind /dev /mnt/sysroot/dev
-    mount --bind /run /mnt/sysroot/run
+    [[ -n "$archive" ]] || { say "The install image is not on this disc."; exit 1; }
 
-    if ! chroot /mnt/sysroot getent group surfos >/dev/null; then
-        chroot /mnt/sysroot groupadd --system surfos
+    image_ref="quay.io/surfos/desktop:0.1.0"
+    if [[ -f /usr/lib/surfos/image-ref ]]; then
+        image_ref="$(tr -d ' \n' < /usr/lib/surfos/image-ref)"
     fi
-    if chroot /mnt/sysroot id -u "$account" >/dev/null 2>&1; then
-        chroot /mnt/sysroot usermod -a -G surfos "$account"
-    else
-        chroot /mnt/sysroot useradd -m -G surfos -s /bin/bash "$account"
-    fi
-    printf '%s:%s\n' "$account" "$passphrase" | chroot /mnt/sysroot chpasswd
-
     luks_uuid="$(cryptsetup luksUUID "$rootp")"
     root_uuid="$(blkid -s UUID -o value /dev/mapper/surfos-root)"
-    esp_uuid="$(blkid -s UUID -o value "$esp")"
-    if [[ -f /mnt/sysroot/usr/lib/surfos/ci-unattended ]]; then
-        keyfile=/mnt/sysroot/etc/surfos-ci.key
+    boot_uuid="$(blkid -s UUID -o value "$bootp")"
+    say "Installing the signed image."
+    bootc install to-filesystem \
+        --source-imgref "oci-archive:${archive}" \
+        --target-imgref "${image_ref}" \
+        --skip-fetch-check \
+        --generic-image \
+        --root-mount-spec "UUID=${root_uuid}" \
+        --boot-mount-spec "UUID=${boot_uuid}" \
+        --karg "root=UUID=${root_uuid}" \
+        --karg "rd.luks.uuid=${luks_uuid}" \
+        --karg "rd.luks.options=discard" \
+        --karg "console=tty0" \
+        --karg "console=ttyS0,115200" \
+        /mnt/sysroot
+    mount -o remount,rw /mnt/sysroot || true
+    mount -o remount,rw /mnt/sysroot/boot || true
+
+    deploy="$(find /mnt/sysroot/ostree/deploy -type d -name '*.0' 2>/dev/null | head -n 1 || true)"
+    [[ -n "$deploy" && -d "${deploy}/etc" ]] || { say "The bootc deployment is missing."; exit 1; }
+    origin="${deploy}.origin"
+    if [[ ! -f "$origin" ]]; then
+        origin="$(find /mnt/sysroot -name '*.origin' -type f | head -n 1 || true)"
+    fi
+    [[ -n "$origin" && -f "$origin" ]] || { say "The bootc origin is missing."; exit 1; }
+    say "Image origin: $(tr '\n' ' ' < "$origin")"
+    if ! grep -q 'quay.io/surfos/desktop' "$origin"; then
+        say "The signed image ref is missing."
+        exit 1
+    fi
+
+    mkdir -p "${deploy}/proc" "${deploy}/sys" "${deploy}/dev" "${deploy}/run" "${deploy}/tmp"
+    mount --bind /proc "${deploy}/proc"
+    mount --bind /sys "${deploy}/sys"
+    mount --bind /dev "${deploy}/dev"
+    mount --bind /run "${deploy}/run"
+    if ! chroot "$deploy" getent group surfos >/dev/null; then
+        chroot "$deploy" groupadd --system surfos
+    fi
+    if chroot "$deploy" id -u "$account" >/dev/null 2>&1; then
+        chroot "$deploy" usermod -a -G surfos "$account"
+    else
+        chroot "$deploy" useradd -m -G surfos -s /bin/bash "$account"
+    fi
+    printf '%s:%s\n' "$account" "$passphrase" | chroot "$deploy" chpasswd
+
+    if [[ -f "${deploy}/usr/lib/surfos/ci-unattended" ]]; then
+        keyfile="${deploy}/etc/surfos-ci.key"
         dd if=/dev/urandom of="$keyfile" bs=64 count=1 status=none
         chmod 0400 "$keyfile"
         printf '%s' "$passphrase" | cryptsetup luksAddKey --key-file=- "$rootp" "$keyfile"
-        printf 'surfos UUID=%s /etc/surfos-ci.key luks,discard\n' "$luks_uuid" > /mnt/sysroot/etc/crypttab
-        mkdir -p /mnt/sysroot/etc/dracut.conf.d
-        printf 'install_items+=" /etc/surfos-ci.key "\n' > /mnt/sysroot/etc/dracut.conf.d/40-ci-key.conf
+        printf 'surfos UUID=%s /etc/surfos-ci.key luks,discard\n' "$luks_uuid" > "${deploy}/etc/crypttab"
+        mkdir -p "${deploy}/etc/dracut.conf.d"
+        printf 'install_items+=" /etc/surfos-ci.key "\nadd_dracutmodules+=" crypt "\n' > "${deploy}/etc/dracut.conf.d/40-ci-key.conf"
     else
-        printf 'surfos UUID=%s none luks,discard\n' "$luks_uuid" > /mnt/sysroot/etc/crypttab
+        printf 'surfos UUID=%s none luks,discard\n' "$luks_uuid" > "${deploy}/etc/crypttab"
     fi
-    chmod 0644 /mnt/sysroot/etc/crypttab
-    cat > /mnt/sysroot/etc/fstab <<EOF
-UUID=${root_uuid} / ext4 defaults 0 1
-UUID=${esp_uuid} /boot/efi vfat umask=0077,shortname=winnt 0 2
-EOF
+    chmod 0644 "${deploy}/etc/crypttab"
 
-    if [[ -f /mnt/sysroot/etc/selinux/targeted/contexts/files/file_contexts ]]; then
-        setfiles -F \
-            -e /mnt/sysroot/proc -e /mnt/sysroot/sys -e /mnt/sysroot/dev -e /mnt/sysroot/run \
-            -r /mnt/sysroot \
-            /mnt/sysroot/etc/selinux/targeted/contexts/files/file_contexts \
-            /mnt/sysroot || say "Some files could not be labeled."
-    fi
-
-    kver="$(ls /mnt/sysroot/usr/lib/modules)"
+    entry="$(find /mnt/sysroot/boot/loader/entries -name '*.conf' -type f 2>/dev/null | head -n 1 || true)"
+    [[ -n "$entry" ]] || { say "The bootloader entry is missing."; exit 1; }
+    initrd_rel="$(awk '$1 == "initrd" { print $2; exit }' "$entry")"
+    [[ -n "$initrd_rel" ]] || { say "The initramfs path is missing."; exit 1; }
+    case "$initrd_rel" in
+        /boot/*) initrd_path="/mnt/sysroot${initrd_rel}" ;;
+        /*) initrd_path="/mnt/sysroot/boot${initrd_rel}" ;;
+        *) initrd_path="/mnt/sysroot/boot/${initrd_rel}" ;;
+    esac
+    kver="$(ls "${deploy}/usr/lib/modules")"
     kver="${kver%%$'\n'*}"
     [[ -n "$kver" ]] || { say "The image has no kernel."; exit 1; }
-    chroot /mnt/sysroot dracut --force --no-hostonly --add crypt --kver "$kver" /tmp/surfos-initrd.img
-    cp -a "/mnt/sysroot/usr/lib/modules/${kver}/vmlinuz" /mnt/sysroot/boot/efi/surfos/vmlinuz
-    cp -a /mnt/sysroot/tmp/surfos-initrd.img /mnt/sysroot/boot/efi/surfos/initrd.img
-
-    shim="$(find /mnt/sysroot/usr /mnt/sysroot/boot -name shimx64.efi -type f 2>/dev/null | head -n 1 || true)"
-    boot="$(find /mnt/sysroot/usr/lib/systemd/boot -name systemd-bootx64.efi -type f 2>/dev/null | head -n 1 || true)"
-    mm="$(find /mnt/sysroot/usr /mnt/sysroot/boot -name mmx64.efi -type f 2>/dev/null | head -n 1 || true)"
-    [[ -n "$shim" && -n "$boot" ]] || { say "Signed boot files are missing."; exit 1; }
-    cp -a "$shim" /mnt/sysroot/boot/efi/EFI/BOOT/BOOTX64.EFI
-    cp -a "$boot" /mnt/sysroot/boot/efi/EFI/BOOT/grubx64.efi
-    if [[ -n "$mm" ]]; then
-        cp -a "$mm" /mnt/sysroot/boot/efi/EFI/BOOT/mmx64.efi
-    fi
-    cat > /mnt/sysroot/boot/efi/loader/loader.conf <<EOF
-default surfos
-timeout 3
-EOF
-    cat > /mnt/sysroot/boot/efi/loader/entries/surfos.conf <<EOF
-title SurfOS
-linux /surfos/vmlinuz
-initrd /surfos/initrd.img
-options root=UUID=${root_uuid} rd.luks.uuid=${luks_uuid} rd.luks.options=discard console=tty0 console=ttyS0,115200
-EOF
+    say "Building the encrypted boot image."
+    chroot "$deploy" dracut --force --no-hostonly --add crypt --kver "$kver" /tmp/surfos-initrd.img
+    cp -a "${deploy}/tmp/surfos-initrd.img" "$initrd_path"
 
     sync
-    umount /mnt/sysroot/run || true
-    umount /mnt/sysroot/dev || true
-    umount /mnt/sysroot/sys || true
-    umount /mnt/sysroot/proc || true
+    umount "${deploy}/run" || true
+    umount "${deploy}/dev" || true
+    umount "${deploy}/sys" || true
+    umount "${deploy}/proc" || true
     umount /mnt/sysroot/boot/efi
+    umount /mnt/sysroot/boot
     umount /mnt/sysroot
     cryptsetup close surfos-root
     sync

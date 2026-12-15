@@ -52,8 +52,11 @@ confirmation file only on that path. A dry-run does not write the token.
 ## Installer ISO
 
 `scripts/build-iso.sh` builds the hybrid ISO from the bootc image and
-packs it as a live system. The disc uses the distribution's signed shim
-and kernel, and it includes a legacy BIOS boot image. Leave
+packs it as a live system. The disc carries that image as an OCI archive.
+After `ERASE`, the installer prepares LUKS2 and runs `bootc install
+to-filesystem` from the archive, so the installed system is an ostree
+deployment of `quay.io/surfos/desktop`. The disc uses the distribution's
+signed shim and kernel, and it includes a legacy BIOS boot image. Leave
 `SURFOS_CI_INSTALL` unset. That variable adds a marker that can install
 without a person at the keyboard, and only when the guest is a test VM
 that supplies the firmware values. The release workflow does not set it.

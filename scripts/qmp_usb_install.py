@@ -257,8 +257,12 @@ def main() -> None:
         if not args.ci_install:
             return
         deadline = time.time() + args.install_seconds
+        progress = False
         while time.time() < deadline:
             text = serial.read_bytes()
+            if not progress and b"Installing the signed image" in text:
+                shot(client, args.work, args.shots, f"{args.name}-progress")
+                progress = True
             if b"SURFOS-INSTALL-OK" in text:
                 shot(client, args.work, args.shots, f"{args.name}-installed")
                 break
@@ -276,6 +280,9 @@ def main() -> None:
             text = serial.read_bytes()
             install_at = text.rfind(b"SURFOS-INSTALL-OK")
             boot_at = text.rfind(b"SURFOS-BOOT-OK")
+            if b"SURFOS-BOOTC-REF-MISSING" in text:
+                tail = text[-4000:].decode("utf-8", "replace")
+                raise SystemExit(f"installed system is not the signed image\n{tail}")
             if boot_at > install_at:
                 time.sleep(3)
                 shot(client, args.work, args.shots, f"{args.name}-first-boot")

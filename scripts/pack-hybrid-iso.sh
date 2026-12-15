@@ -54,6 +54,10 @@ podman umount "$cid" >/dev/null
 podman rm -f "$cid" >/dev/null
 cid=""
 
+echo "saving the bootc image archive"
+podman save --format oci-archive -o "$stage/iso/images/surfos.oci" localhost/surfos:latest
+podman rmi localhost/surfos:latest >/dev/null || true
+
 cp -a "$stage/vmlinuz" "$stage/iso/images/vmlinuz"
 cp -a "$stage/initrd.img" "$stage/iso/images/initrd.img"
 cp -a "$stage/shimx64.efi" "$stage/iso/EFI/BOOT/BOOTX64.EFI"
