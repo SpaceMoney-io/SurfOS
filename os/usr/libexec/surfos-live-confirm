@@ -314,7 +314,9 @@ EOF
     root_uuid="$(blkid -s UUID -o value /dev/mapper/surfos-root)"
     boot_uuid="$(blkid -s UUID -o value "$bootp")"
     say "Installing the signed image."
-    bootc install to-filesystem \
+    # The live system is not in the install_t domain. bootc can continue
+    # while SELinux is permissive, which this boot already is.
+    BOOTC_SETENFORCE0_FALLBACK=1 bootc install to-filesystem \
         --source-imgref "oci-archive:${archive}" \
         --target-imgref "${image_ref}" \
         --skip-fetch-check \
@@ -326,7 +328,9 @@ EOF
         --karg "rd.luks.options=discard" \
         --karg "console=tty0" \
         --karg "console=ttyS0,115200" \
-        /mnt/sysroot
+        /mnt/sysroot 2>&1 | tee -a /dev/ttyS0
+    # tee's success must not hide a failed install.
+    [[ "${PIPESTATUS[0]}" -eq 0 ]]
     mount -o remount,rw /mnt/sysroot || true
     mount -o remount,rw /mnt/sysroot/boot || true
 
