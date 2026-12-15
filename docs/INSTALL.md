@@ -1,5 +1,8 @@
 # Install SurfOS
 
+A new PC with empty drives uses the USB installer in [USB.md](USB.md).
+The steps below are for a computer that still starts another system.
+
 SurfOS replaces the operating system on the whole internal drive. The
 Windows program that starts this is **SurfOS Installer**. It does not erase
 anything until you type `ERASE`. A dry-run prints the plan and writes

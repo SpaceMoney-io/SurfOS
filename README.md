@@ -105,6 +105,10 @@ local image build.
 An interactive install uses `os/installer/interactive.ks` and asks for the
 passphrase and the first account. There is no default password.
 
+A new PC boots the hybrid installer ISO. `scripts/build-iso.sh` builds it
+from the bootc image. The installer lists internal disks and waits for
+`ERASE`. See [docs/USB.md](docs/USB.md).
+
 Signing keys are created outside the repository:
 
 ```sh
@@ -156,3 +160,6 @@ cannot be cleared. See [SECURITY.md](SECURITY.md).
   own network port is outside that trap.
 - Flagon is installed on first boot when the network can reach the Flatpak
   remote. The image build does not download it.
+- The USB installer is a hybrid ISO from `scripts/build-iso.sh`. A release
+  build does not include the CI-only unattended install. Legacy BIOS boot
+  is included when the image builder writes that entry.

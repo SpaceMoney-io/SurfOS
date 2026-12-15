@@ -4,9 +4,9 @@
 
 [customizations.installer.kickstart]
 contents = """
+text
 rootpw --lock
-zerombr
-clearpart --all --initlabel
-autopart --type=lvm --encrypted
 selinux --enforcing
+# The USB installer writes the disk snippet only after the confirmation phrase.
+reboot
 """

@@ -1,0 +1,18 @@
+[Unit]
+Description=SurfOS live installer
+ConditionKernelCommandLine=surfos.live
+After=systemd-udev-settle.service local-fs.target
+Before=display-manager.service
+Conflicts=display-manager.service
+
+[Service]
+Type=oneshot
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+ExecStart=/usr/libexec/surfos-live-confirm
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,73 @@
+name: release-iso
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/powershell /usr/share/swift /usr/local/julia* \
+            /usr/share/miniconda /opt/hostedtoolcache || true
+          sudo docker system prune -af || true
+          df -h
+
+      - name: Install image tools
+        run: sudo apt-get update && sudo apt-get install -y podman
+
+      - name: Build the release ISO
+        run: |
+          set -euo pipefail
+          scripts/build-iso.sh
+          iso="$(find out -name '*.iso' -print -quit)"
+          cp "$iso" out/surfos.iso
+          sha256="$(sha256sum out/surfos.iso | awk '{print $1}')"
+          size="$(stat -c %s out/surfos.iso)"
+          printf '%s  surfos.iso\n' "$sha256" > out/SHA256SUMS
+          python3 - "$sha256" "$size" "$GITHUB_REF_NAME" <<'PY'
+          import json
+          import sys
+          sha, size, tag = sys.argv[1:]
+          manifest = {
+              "product": "SurfOS",
+              "version": "0.1.0",
+              "url": f"https://github.com/SpaceMoney-io/SurfOS/releases/download/{tag}/surfos.iso",
+              "sha256": sha,
+              "size": int(size),
+              "signature": "",
+          }
+          open("out/manifest.json", "w", encoding="utf-8").write(json.dumps(manifest, indent=2) + "\n")
+          PY
+
+      - name: Sign the manifest
+        env:
+          SURFOS_SIGNING_KEY: ${{ secrets.SURFOS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SURFOS_SIGNING_KEY:-}" ]; then
+            echo "Add the SURFOS_SIGNING_KEY secret before publishing. It is not stored in git." >&2
+            exit 2
+          fi
+          scripts/sign-release.sh out/manifest.json out/image.sig
+
+      - name: Publish the release files
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/surfos.iso
+            out/SHA256SUMS
+            out/manifest.json
+            out/image.sig

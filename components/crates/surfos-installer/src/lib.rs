@@ -8,6 +8,7 @@
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 
 pub mod image;
+pub mod live;
 pub mod machine;
 pub mod stage;
 

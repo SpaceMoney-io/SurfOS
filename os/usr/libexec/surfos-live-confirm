@@ -1,0 +1,190 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# List internal disks and write an install snippet only after ERASE.
+# Unattended mode is refused unless this boot is a CI guest with fw_cfg.
+set -euo pipefail
+
+sys_block="${SURFOS_SYS_BLOCK:-/sys/block}"
+stamp="${SURFOS_STAMP:-/tmp/surfos-confirmed.ks}"
+unattended=0
+fw_cfg="${SURFOS_FW_CFG:-/sys/firmware/qemu_fw_cfg/by_name}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --unattended) unattended=1 ;;
+        --stamp) stamp="$2"; shift ;;
+        --sys-block) sys_block="$2"; shift ;;
+        --fw-cfg) fw_cfg="$2"; shift ;;
+        *) echo "unknown argument" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+phrase_ok() {
+    [[ "$1" == "ERASE" ]]
+}
+
+valid_account() {
+    [[ "$1" =~ ^[a-z][a-z0-9-]{0,31}$ ]]
+}
+
+valid_pass() {
+    local pass="$1"
+    [[ ${#pass} -ge 8 ]] || return 1
+    [[ "$pass" != *$'\n'* && "$pass" != *'"'* && "$pass" != *'\\'* && "$pass" != *"'"* ]]
+}
+
+skip_name() {
+    local name="$1"
+    [[ "$name" == loop* || "$name" == ram* || "$name" == zram* || "$name" == sr* || "$name" == fd* || "$name" == dm-* ]]
+}
+
+is_blank() {
+    local base="$1" name="$2" child
+    [[ -d "$base" ]] || return 0
+    shopt -s nullglob
+    for child in "$base"/"$name"*; do
+        child="$(basename "$child")"
+        if [[ "$child" != "$name" && "$child" == "$name"* ]]; then
+            local rest="${child#"$name"}"
+            if [[ "$rest" == p* || "$rest" == [0-9]* ]]; then
+                shopt -u nullglob
+                return 1
+            fi
+        fi
+    done
+    shopt -u nullglob
+    return 0
+}
+
+gib() {
+    local bytes="$1"
+    awk -v bytes="$bytes" 'BEGIN { printf "%.1f GiB", bytes / 1024 / 1024 / 1024 }'
+}
+
+read_fw() {
+    local key="$1"
+    local path="$fw_cfg/opt/surfos/${key}/raw"
+    [[ -f "$path" ]] || return 1
+    tr -d '\n' <"$path"
+}
+
+declare -a names=() models=() bytes=() blanks=()
+
+if [[ -d "$sys_block" ]]; then
+    for base in "$sys_block"/*; do
+        [[ -e "$base" ]] || continue
+        name="$(basename "$base")"
+        skip_name "$name" && continue
+        [[ -f "$base/size" && -f "$base/removable" ]] || continue
+        removable="$(tr -d ' \n' <"$base/removable")"
+        [[ "$removable" == "0" ]] || continue
+        sectors="$(tr -d ' \n' <"$base/size")"
+        size_bytes=$((sectors * 512))
+        model="unknown disk"
+        if [[ -f "$base/device/model" ]]; then
+            model="$(tr -s ' ' <"$base/device/model" | sed 's/^ //;s/ $//')"
+        fi
+        blank=0
+        if is_blank "$base" "$name"; then
+            blank=1
+        fi
+        names+=("$name")
+        models+=("$model")
+        bytes+=("$size_bytes")
+        blanks+=("$blank")
+    done
+fi
+
+echo "SurfOS installer"
+echo "This boot does not need a network."
+if [[ ${#names[@]} -eq 0 ]]; then
+    echo "No internal disk was found." >&2
+    exit 1
+fi
+
+echo "Disks:"
+for i in "${!names[@]}"; do
+    state="has partitions"
+    if [[ "${blanks[$i]}" == "1" ]]; then
+        state="blank"
+    fi
+    echo "  ${names[$i]}  ${models[$i]}  $(gib "${bytes[$i]}")  ${state}"
+done
+
+account="surfer"
+passphrase=""
+target=""
+
+if [[ "$unattended" == "1" ]]; then
+    if [[ ! -d "$fw_cfg" ]]; then
+        echo "refusing unattended install" >&2
+        exit 1
+    fi
+    go="$(read_fw go || true)"
+    if [[ "$go" != "1" ]]; then
+        echo "refusing unattended install" >&2
+        exit 1
+    fi
+    account="$(read_fw user || true)"
+    passphrase="$(read_fw pass || true)"
+    target="$(read_fw disk || true)"
+    phrase="ERASE"
+else
+    echo
+    echo "The chosen disk will be erased completely, including every partition."
+    echo "Type ERASE to continue. Anything else stops and writes nothing."
+    read -r phrase || true
+    if ! phrase_ok "$phrase"; then
+        echo "Not confirmed. Nothing was written."
+        exit 1
+    fi
+    if [[ ${#names[@]} -eq 1 ]]; then
+        target="${names[0]}"
+    else
+        echo "Type the disk name to erase."
+        read -r target || true
+    fi
+    echo "Account name [${account}]:"
+    read -r typed_account || true
+    if [[ -n "${typed_account}" ]]; then
+        account="$typed_account"
+    fi
+    echo "Choose a passphrase of at least 8 characters. It unlocks the disk and the account."
+    read -r passphrase || true
+fi
+
+if ! phrase_ok "${phrase:-}"; then
+    echo "Not confirmed. Nothing was written."
+    exit 1
+fi
+if ! valid_account "$account"; then
+    echo "Account name is not usable." >&2
+    exit 1
+fi
+if ! valid_pass "$passphrase"; then
+    echo "Passphrase was rejected." >&2
+    exit 1
+fi
+
+found=0
+for name in "${names[@]}"; do
+    if [[ "$name" == "$target" ]]; then
+        found=1
+    fi
+done
+if [[ "$found" != "1" ]]; then
+    echo "That disk is not an internal target." >&2
+    exit 1
+fi
+
+install -d -m 0700 "$(dirname "$stamp")"
+umask 077
+cat >"$stamp" <<EOF
+zerombr
+clearpart --all --initlabel --drives=${target}
+autopart --type=lvm --encrypted --passphrase=${passphrase} --luks-version=luks2
+user --name=${account} --groups=surfos --password=${passphrase}
+EOF
+echo "Confirmed ${target}."
+echo "SURFOS-INSTALLER-SCREEN"

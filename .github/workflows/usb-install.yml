@@ -1,0 +1,82 @@
+name: usb-install
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: usb-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/powershell /usr/share/swift /usr/local/julia* \
+            /usr/share/miniconda /opt/hostedtoolcache /usr/local/share/chromium \
+            /usr/local/share/vcpkg /usr/local/.ghcup /usr/share/kotlinc \
+            /usr/local/share/boost /usr/local/graalvm || true
+          sudo docker system prune -af || true
+          sudo apt-get clean
+          df -h
+
+      - name: Enable KVM for the runner user
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install image and boot tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y podman qemu-system-x86 ovmf qemu-utils python3
+
+      - name: Build the CI installer ISO
+        run: |
+          set -euo pipefail
+          export SURFOS_CI_INSTALL=1
+          scripts/build-iso.sh
+
+      - name: Install on a blank disk and boot the result
+        env:
+          SURFOS_REQUIRE_KVM: "1"
+          SURFOS_USB_ARTIFACTS: /opt/cursor/artifacts/surfos-usb
+        run: |
+          set -euo pipefail
+          umask 077
+          passphrase="$(openssl rand -hex 16)"
+          export SURFOS_INSTALL_PASSPHRASE="$passphrase"
+          unset passphrase
+          export SURFOS_CI_INSTALL=1
+          export SURFOS_ISO_FIRMWARE=uefi
+          export SURFOS_ISO_SHOT=installer-uefi
+          scripts/qemu-iso-install.sh
+          export SURFOS_CI_INSTALL=0
+          export SURFOS_ISO_FIRMWARE=uefi-sb
+          export SURFOS_ISO_SHOT=installer-uefi-secureboot
+          scripts/qemu-iso-install.sh
+          export SURFOS_ISO_FIRMWARE=bios
+          export SURFOS_ISO_SHOT=installer-bios
+          scripts/qemu-iso-install.sh
+
+      - name: Upload installer screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surfos-usb
+          path: |
+            screens/usb/*.png
+            /opt/cursor/artifacts/surfos-usb/*.png
+            out/usb-work/*.serial
+          if-no-files-found: warn

@@ -49,6 +49,21 @@ Stage a removable disk or a boot entry with `surfos-installer stage`. The
 same phrase and the same execute switch apply. `--token` writes the
 confirmation file only on that path. A dry-run does not write the token.
 
+## Installer ISO
+
+`scripts/build-iso.sh` builds the hybrid ISO with `bootc-image-builder
+--type anaconda-iso`. Leave `SURFOS_CI_INSTALL` unset. That variable
+selects a kickstart that can install without a person at the keyboard,
+and only when the guest is a test VM. The release workflow does not set
+it.
+
+```sh
+scripts/build-iso.sh
+```
+
+The ISO is large. `scripts/qemu-iso-install.sh` boots it on a blank disk
+when KVM and OVMF are installed.
+
 ## Image manifest
 
 The signed message is:

@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Boot a SurfOS installer ISO and save QMP screenshots.
+
+The unattended install is only attempted when --ci-install is passed. That
+flag supplies fw_cfg values. A release ISO has no unattended kickstart, so
+those values do nothing there.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import time
+import zlib
+from pathlib import Path
+
+
+def ppm_to_png(ppm: Path, png: Path) -> None:
+    data = ppm.read_bytes()
+    if not data.startswith(b"P6"):
+        raise SystemExit(f"{ppm} is not a binary PPM")
+    _header, _, rest = data.partition(b"\n")
+    parts: list[bytes] = []
+    body = rest
+    while len(parts) < 3:
+        line, _, body = body.partition(b"\n")
+        if line.startswith(b"#") or not line:
+            continue
+        parts.extend(line.split())
+    width, height, depth = int(parts[0]), int(parts[1]), int(parts[2])
+    if depth != 255:
+        raise SystemExit(f"unsupported PPM depth {depth}")
+    need = width * height * 3
+    pixels = body[:need]
+    raw = bytearray()
+    stride = width * 3
+    for row in range(height):
+        raw.append(0)
+        raw.extend(pixels[row * stride : (row + 1) * stride])
+    compressed = zlib.compress(bytes(raw), 9)
+
+    def chunk(tag: bytes, content: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(content))
+            + tag
+            + content
+            + struct.pack(">I", zlib.crc32(tag + content) & 0xFFFFFFFF)
+        )
+
+    png.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", compressed)
+        + chunk(b"IEND", b"")
+    )
+
+
+class Qmp:
+    def __init__(self, sock: socket.socket) -> None:
+        self.sock = sock
+        self.buf = b""
+
+    def read(self) -> dict:
+        while b"\n" not in self.buf:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise SystemExit("QMP closed")
+            self.buf += chunk
+        line, _, self.buf = self.buf.partition(b"\n")
+        return json.loads(line.decode())
+
+    def command(self, execute: str, arguments: dict | None = None) -> dict:
+        payload: dict = {"execute": execute}
+        if arguments:
+            payload["arguments"] = arguments
+        self.sock.sendall(json.dumps(payload).encode() + b"\n")
+        while True:
+            message = self.read()
+            if "return" in message or "error" in message:
+                if "error" in message:
+                    raise SystemExit(f"QMP {execute} failed: {message['error']}")
+                return message
+
+
+def connect(path: Path, deadline: float) -> Qmp:
+    while time.time() < deadline:
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.connect(str(path))
+            sock.settimeout(60)
+            client = Qmp(sock)
+            client.read()
+            client.command("qmp_capabilities")
+            return client
+        except (FileNotFoundError, ConnectionRefusedError, OSError):
+            time.sleep(0.2)
+    raise SystemExit("QMP socket did not come up")
+
+
+def shot(client: Qmp, work: Path, dest: Path, name: str) -> None:
+    ppm = work / f"{name}.ppm"
+    png = dest / f"{name}.png"
+    ppm.unlink(missing_ok=True)
+    client.command("screendump", {"filename": str(ppm)})
+    deadline = time.time() + 10
+    while not ppm.exists() and time.time() < deadline:
+        time.sleep(0.1)
+    ppm_to_png(ppm, png)
+    extra = Path(os.environ.get("SURFOS_USB_ARTIFACTS", "/opt/cursor/artifacts/surfos-usb"))
+    extra.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(png, extra / png.name)
+    print(f"screenshot {png}")
+
+
+def firmware(kind: str) -> tuple[Path, Path] | None:
+    pairs = {
+        "uefi": [
+            ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+            ("/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
+        ],
+        "uefi-sb": [
+            ("/usr/share/OVMF/OVMF_CODE_4M.ms.fd", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd"),
+            ("/usr/share/OVMF/OVMF_CODE.secboot.fd", "/usr/share/OVMF/OVMF_VARS.secboot.fd"),
+        ],
+    }
+    if kind == "bios":
+        return None
+    for code, vars_ in pairs[kind]:
+        if Path(code).is_file() and Path(vars_).is_file():
+            return Path(code), Path(vars_)
+    raise SystemExit(f"firmware files for {kind} were not found")
+
+
+def assert_hybrid(iso: Path) -> None:
+    blob = iso.read_bytes()[: 32 * 1024 * 1024]
+    if blob[0x8001:0x8006] != b"CD001" and b"CD001" not in blob[:0x10000]:
+        raise SystemExit(f"{iso} is not an ISO 9660 image")
+    if blob[510:512] != b"\x55\xaa":
+        raise SystemExit(f"{iso} has no hybrid boot signature")
+    if b"EFI" not in blob:
+        raise SystemExit(f"{iso} has no EFI boot image in the first 32 MiB")
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--iso", type=Path, required=True)
+    parser.add_argument("--disk", type=Path, required=True)
+    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--shots", type=Path, required=True)
+    parser.add_argument("--firmware", choices=("uefi", "uefi-sb", "bios"), required=True)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--ci-install", action="store_true")
+    parser.add_argument("--passphrase", default="")
+    parser.add_argument("--account", default="surfer")
+    parser.add_argument("--target-disk", default="vda")
+    parser.add_argument("--banner-seconds", type=int, default=180)
+    parser.add_argument("--install-seconds", type=int, default=5400)
+    args = parser.parse_args()
+
+    if not args.iso.is_file():
+        raise SystemExit(f"ISO is missing: {args.iso}")
+    assert_hybrid(args.iso)
+    args.work.mkdir(parents=True, exist_ok=True)
+    args.shots.mkdir(parents=True, exist_ok=True)
+    if not args.disk.exists():
+        subprocess.run(
+            ["qemu-img", "create", "-f", "qcow2", str(args.disk), "16G"],
+            check=True,
+        )
+    serial = args.work / f"{args.name}.serial"
+    serial.write_bytes(b"")
+    qmp_path = args.work / f"{args.name}.qmp"
+    qmp_path.unlink(missing_ok=True)
+    if os.environ.get("SURFOS_REQUIRE_KVM") == "1" and not Path("/dev/kvm").exists():
+        raise SystemExit("KVM is required and /dev/kvm is missing")
+    machine = ["-machine", "q35"]
+    if Path("/dev/kvm").exists():
+        machine += ["-enable-kvm", "-cpu", "host"]
+    else:
+        machine += ["-cpu", "qemu64"]
+    cmd = [
+        "qemu-system-x86_64",
+        *machine,
+        "-m",
+        "4096",
+        "-smp",
+        "2",
+        "-display",
+        "none",
+        "-vga",
+        "std",
+        "-serial",
+        f"file:{serial}",
+        "-qmp",
+        f"unix:{qmp_path},server,nowait",
+        "-netdev",
+        "user,id=n0",
+        "-device",
+        "virtio-net-pci,netdev=n0",
+        "-drive",
+        f"file={args.disk},if=none,id=hd,format=qcow2",
+        "-device",
+        "virtio-blk-pci,drive=hd,bootindex=2",
+        "-drive",
+        f"file={args.iso},if=none,id=cd,format=raw,media=cdrom",
+        "-device",
+        "virtio-scsi-pci,id=scsi0",
+        "-device",
+        "scsi-cd,bus=scsi0.0,drive=cd,id=cd0,bootindex=1",
+    ]
+    fw = firmware(args.firmware)
+    if fw is not None:
+        code, vars_src = fw
+        vars_dst = args.work / f"{args.name}.vars.fd"
+        shutil.copyfile(vars_src, vars_dst)
+        cmd += [
+            "-drive",
+            f"if=pflash,format=raw,readonly=on,file={code}",
+            "-drive",
+            f"if=pflash,format=raw,file={vars_dst}",
+        ]
+    if args.ci_install:
+        if not args.passphrase:
+            raise SystemExit("CI install needs a passphrase")
+        cmd += [
+            "-fw_cfg",
+            "name=opt/surfos/go,string=1",
+            "-fw_cfg",
+            f"name=opt/surfos/user,string={args.account}",
+            "-fw_cfg",
+            f"name=opt/surfos/pass,string={args.passphrase}",
+            "-fw_cfg",
+            f"name=opt/surfos/disk,string={args.target_disk}",
+        ]
+    proc = subprocess.Popen(cmd)
+    try:
+        client = connect(qmp_path, time.time() + 30)
+        deadline = time.time() + args.banner_seconds
+        seen = False
+        while time.time() < deadline:
+            if b"SurfOS installer" in serial.read_bytes():
+                seen = True
+                break
+            time.sleep(2)
+        if not seen:
+            raise SystemExit(f"{args.name} did not reach the installer")
+        time.sleep(2)
+        shot(client, args.work, args.shots, args.name)
+        if not args.ci_install:
+            return
+        deadline = time.time() + args.install_seconds
+        while time.time() < deadline:
+            if b"SURFOS-INSTALL-OK" in serial.read_bytes():
+                shot(client, args.work, args.shots, f"{args.name}-installed")
+                break
+            time.sleep(5)
+        else:
+            raise SystemExit("install did not finish")
+        client.command("eject", {"device": "cd0"})
+        client.command("system_reset")
+        deadline = time.time() + args.install_seconds
+        while time.time() < deadline:
+            text = serial.read_bytes()
+            install_at = text.rfind(b"SURFOS-INSTALL-OK")
+            boot_at = text.rfind(b"SURFOS-BOOT-OK")
+            if boot_at > install_at:
+                time.sleep(3)
+                shot(client, args.work, args.shots, f"{args.name}-first-boot")
+                return
+            time.sleep(5)
+        raise SystemExit("installed system did not boot")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+if __name__ == "__main__":
+    main()

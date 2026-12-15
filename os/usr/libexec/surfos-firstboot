@@ -30,6 +30,14 @@ if [[ -x /usr/bin/surfos-breakwater ]]; then
     /usr/bin/surfos-breakwater report --write /var/lib/surfos/breakwater-report.html || true
 fi
 
+if ip -4 route show default 2>/dev/null | grep -q .; then
+    printf '1\n' > /var/lib/surfos/updates-offered || true
+fi
+
+if [[ -f /usr/lib/surfos/ci-unattended ]]; then
+    printf 'SURFOS-BOOT-OK\n' > /dev/ttyS0 || true
+fi
+
 systemctl preset \
     nftables.service \
     usbguard.service \
