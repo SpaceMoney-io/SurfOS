@@ -447,7 +447,7 @@ mod tests {
             .join("../../../os/usr/share/surfos/aibot.lock");
         let text = std::fs::read_to_string(path).unwrap();
         assert!(lock_is_well_formed(&text));
-        assert!(text.contains("32b3de2c84c3cd8d58a21027dfddf19b9efcc889"));
-        assert!(text.contains("7b6e869dbfc01f4e3d026e4a1b1143fe668672a9b9849a25f1d7f406e2b50713"));
+        assert!(text.contains("9ba87dd461a5d7513d698900f2ce6123183efa33"));
+        assert!(text.contains("01b009533e5b25bfd9289391cd60df1d7af67cfadc0bee199cf3a0e26e3b9a23"));
     }
 }

@@ -52,6 +52,8 @@ pub struct Evidence {
     pub aibot_loopback: bool,
     pub aibot_exposed: bool,
     pub aibot_owners: u32,
+    pub aibot_clones_loopback: bool,
+    pub aibot_connector_egress: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -162,10 +164,18 @@ pub fn evaluate(evidence: &Evidence) -> Posture {
         check("scanner", evidence.scanner_available, "malware scanner"),
         check(
             "aibot",
-            evidence.aibot_loopback && !evidence.aibot_exposed && evidence.aibot_owners == 1,
+            evidence.aibot_loopback
+                && !evidence.aibot_exposed
+                && evidence.aibot_owners == 1
+                && evidence.aibot_clones_loopback
+                && evidence.aibot_connector_egress,
             format!(
-                "loopback={} exposed={} owners={}",
-                evidence.aibot_loopback, evidence.aibot_exposed, evidence.aibot_owners
+                "loopback={} exposed={} owners={} clones_loopback={} connector_egress={}",
+                evidence.aibot_loopback,
+                evidence.aibot_exposed,
+                evidence.aibot_owners,
+                evidence.aibot_clones_loopback,
+                evidence.aibot_connector_egress
             ),
         ),
         Check {
@@ -470,18 +480,67 @@ pub fn new_download_names(names: &[String], seen: &mut BTreeSet<String>) -> Vec<
     fresh
 }
 
-/// The unit must listen on loopback, deny every other address, and keep exposure off.
+/// The unit must listen on loopback and keep exposure off.
+/// `IPAddressAllow=0.0.0.0/0` is the outbound connector exception. It is not a listen address.
 pub fn aibot_bind_posture(unit: &str) -> (bool, bool) {
     let lower = unit.to_ascii_lowercase();
-    let exposed = lower.contains("0.0.0.0")
-        || lower.contains("aibot_expose=1")
-        || lower.contains("[::]")
-        || lower.contains("host=0.0.0.0");
-    let loopback = lower.contains("127.0.0.1")
+    let exposed = lower.contains("aibot_host=0.0.0.0")
+        || lower.contains("--host 0.0.0.0")
+        || lower.contains("--host=0.0.0.0")
+        || lower.contains("aibot_expose=1");
+    let loopback = lower.contains("aibot_host=127.0.0.1")
+        && lower.contains("--host 127.0.0.1")
         && lower.contains("aibot_expose=0")
         && lower.contains("ipaddressdeny=any")
+        && lower.contains("ipaddressallow=localhost")
+        && lower.contains("aibot/fleet")
         && !exposed;
     (loopback, exposed)
+}
+
+/// Connectors may open outbound HTTPS. The dashboard listen address stays on loopback.
+pub fn connector_egress_allowed(unit: &str) -> bool {
+    let lower = unit.to_ascii_lowercase();
+    lower.contains("ipaddressdeny=any")
+        && lower.contains("ipaddressallow=localhost")
+        && lower.contains("ipaddressallow=0.0.0.0/0")
+        && lower.contains("ipaddressallow=::/0")
+        && lower.contains("--host 127.0.0.1")
+        && !lower.contains("aibot_expose=1")
+        && !lower.contains("aibot_host=0.0.0.0")
+}
+
+pub fn is_loopback_host(host: &str) -> bool {
+    matches!(
+        host.trim().trim_matches('"').to_ascii_lowercase().as_str(),
+        "127.0.0.1" | "localhost" | "::1"
+    )
+}
+
+/// Pull `listen_host` values out of fleet records. An empty list is fine.
+pub fn clone_listen_hosts(text: &str) -> Vec<String> {
+    let mut hosts = Vec::new();
+    let mut rest = text;
+    while let Some(index) = rest.find("listen_host") {
+        let after = &rest[index + "listen_host".len()..];
+        rest = after;
+        let Some(colon) = after.find(':') else {
+            continue;
+        };
+        let Some(quote) = after[colon..].find('"') else {
+            continue;
+        };
+        let value_at = colon + quote + 1;
+        let Some(end) = after[value_at..].find('"') else {
+            continue;
+        };
+        hosts.push(after[value_at..value_at + end].to_string());
+    }
+    hosts
+}
+
+pub fn clones_stay_on_loopback(hosts: &[String]) -> bool {
+    hosts.iter().all(|host| is_loopback_host(host))
 }
 
 /// Exactly one enrolled owner is acceptable. Zero means setup is unfinished.
@@ -529,23 +588,41 @@ mod tests {
             aibot_loopback: true,
             aibot_exposed: false,
             aibot_owners: 1,
+            aibot_clones_loopback: true,
+            aibot_connector_egress: true,
         }
     }
 
     #[test]
     fn aibot_must_stay_on_loopback_with_one_owner() {
         let unit = "\
+ExecStart=/usr/bin/aibot serve --host 127.0.0.1 --port 8080\n\
 Environment=AIBOT_HOST=127.0.0.1\n\
 Environment=AIBOT_EXPOSE=0\n\
+ReadWritePaths=%h/.local/share/surfos/aibot/fleet\n\
 IPAddressDeny=any\n\
-IPAddressAllow=localhost\n";
+IPAddressAllow=localhost\n\
+IPAddressAllow=0.0.0.0/0\n\
+IPAddressAllow=::/0\n";
         let (loopback, exposed) = aibot_bind_posture(unit);
         assert!(loopback);
         assert!(!exposed);
+        assert!(connector_egress_allowed(unit));
+        let hosts = clone_listen_hosts(r#""listen_host": "127.0.0.1""#);
+        assert_eq!(hosts, vec!["127.0.0.1".to_string()]);
+        assert!(clones_stay_on_loopback(&hosts));
+        assert!(!clones_stay_on_loopback(&["10.1.1.1".into()]));
         let (bad_loop, bad_exposed) =
             aibot_bind_posture("Environment=AIBOT_HOST=0.0.0.0\nEnvironment=AIBOT_EXPOSE=1\n");
         assert!(!bad_loop);
         assert!(bad_exposed);
+        let sneaky = unit
+            .replace("--host 127.0.0.1", "--host 0.0.0.0")
+            .replace("AIBOT_HOST=127.0.0.1", "AIBOT_HOST=0.0.0.0");
+        let (sneaky_loop, sneaky_exposed) = aibot_bind_posture(&sneaky);
+        assert!(!sneaky_loop);
+        assert!(sneaky_exposed);
+        assert!(!connector_egress_allowed(&sneaky));
         assert_eq!(single_aibot_owner(&["surfer".into()]), 1);
         assert_eq!(single_aibot_owner(&[]), 0);
         assert_eq!(single_aibot_owner(&["surfer".into(), "guest".into()]), 2);
@@ -554,6 +631,9 @@ IPAddressAllow=localhost\n";
         assert!(!evaluate(&weak).healthy);
         weak.aibot_owners = 1;
         weak.aibot_exposed = true;
+        assert!(!evaluate(&weak).healthy);
+        weak.aibot_exposed = false;
+        weak.aibot_clones_loopback = false;
         assert!(!evaluate(&weak).healthy);
     }
 

@@ -270,7 +270,90 @@ fn live_evidence() -> Evidence {
         aibot_loopback: aibot_bind.0,
         aibot_exposed: aibot_bind.1,
         aibot_owners: surfos_breakwater::single_aibot_owner(&aibot_owner_names()),
+        aibot_clones_loopback: surfos_breakwater::clones_stay_on_loopback(&aibot_clone_hosts()),
+        aibot_connector_egress: surfos_breakwater::connector_egress_allowed(&unit),
     }
+}
+
+fn aibot_clone_hosts() -> Vec<String> {
+    let mut hosts = Vec::new();
+    for base in [Path::new("/home"), Path::new("/var/home")] {
+        let Ok(entries) = fs::read_dir(base) else {
+            continue;
+        };
+        for entry in entries.filter_map(|item| item.ok()) {
+            let root = entry.path().join(".local/share/surfos/aibot");
+            let fleet = root.join("fleet");
+            if fleet.is_dir() {
+                collect_clone_hosts(&fleet, &mut hosts, 0);
+            }
+            let db = root.join("aibot.db");
+            if db.is_file() {
+                hosts.extend(listen_hosts_in_db(&db));
+            }
+        }
+    }
+    hosts
+}
+
+fn collect_clone_hosts(dir: &Path, hosts: &mut Vec<String>, depth: u32) {
+    if depth > 6 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(|item| item.ok()) {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if kind.is_dir() {
+            collect_clone_hosts(&path, hosts, depth + 1);
+            continue;
+        }
+        if !kind.is_file() || path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        if fs::metadata(&path)
+            .map(|meta| meta.len() > 1_048_576)
+            .unwrap_or(true)
+        {
+            continue;
+        }
+        if let Ok(text) = fs::read_to_string(&path) {
+            hosts.extend(surfos_breakwater::clone_listen_hosts(&text));
+        }
+    }
+}
+
+fn listen_hosts_in_db(path: &Path) -> Vec<String> {
+    let script = "\
+import sqlite3, sys\n\
+try:\n\
+    conn = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)\n\
+    rows = conn.execute('select listen_host from fleet_instances')\n\
+except Exception:\n\
+    raise SystemExit(0)\n\
+for row in rows:\n\
+    if row[0]:\n\
+        print(row[0])\n";
+    let Ok(output) = Command::new("python3")
+        .arg("-c")
+        .arg(script)
+        .arg(path)
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .collect()
 }
 
 fn aibot_owner_names() -> Vec<String> {

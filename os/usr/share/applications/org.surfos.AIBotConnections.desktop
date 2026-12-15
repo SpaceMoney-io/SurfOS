@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AI-Bot Connections
+Comment=Open the local dashboard and choose the Connections panel. Loopback only.
+Icon=surfos-aibot
+Exec=surfos-aibot-open connections
+Terminal=false
+Categories=Utility;
+StartupNotify=true

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AI-Bot Team
+Comment=Open the local dashboard and choose the Team panel. Loopback only.
+Icon=surfos-aibot
+Exec=surfos-aibot-open team
+Terminal=false
+Categories=Utility;
+StartupNotify=true
