@@ -1,0 +1,7 @@
+[Sound Theme]
+Name=SurfOS Nightwave
+Inherits=
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

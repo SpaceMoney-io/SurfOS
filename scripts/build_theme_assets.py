@@ -261,6 +261,60 @@ def keel_wallpaper() -> bytes:
     return png(W, H, bytes(buf))
 
 
+def draw_line(
+    buf: bytearray,
+    x0: int,
+    y0: int,
+    x1: int,
+    y1: int,
+    color: tuple[int, int, int],
+) -> None:
+    dx = abs(x1 - x0)
+    dy = -abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx + dy
+    while True:
+        put(buf, W, x0, y0, H, color)
+        if x0 == x1 and y0 == y1:
+            break
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def nightwave_wallpaper() -> bytes:
+    """Original sunset grid. Geometry only, not a traced poster."""
+    buf = fill(W, H, (0, 0, 0))
+    horizon = int(H * 0.46)
+    magenta = (255, 46, 136)
+    cyan = (0, 229, 255)
+    for y in range(horizon):
+        glow = (y / max(1, horizon - 1)) ** 2
+        left = blend((0, 0, 0), (90, 8, 40), glow)
+        right = blend((0, 0, 0), (0, 48, 64), glow)
+        for x in range(W):
+            put(buf, W, x, y, H, blend(left, right, x / (W - 1)))
+    circle(buf, W, H, 860, horizon - 70, 92, (40, 0, 24))
+    circle(buf, W, H, 860, horizon - 70, 64, magenta)
+    circle(buf, W, H, 860, horizon - 70, 28, cyan)
+    for step in range(16):
+        y = horizon + int(((step / 15) ** 1.7) * (H - horizon - 1))
+        color = cyan if step % 2 == 0 else magenta
+        for x in range(W):
+            put(buf, W, x, y, H, color)
+    vanish_x = W // 2
+    for step in range(21):
+        x = int(step * (W - 1) / 20)
+        color = cyan if step % 2 == 0 else magenta
+        draw_line(buf, vanish_x, horizon, x, H - 1, color)
+    return png(W, H, bytes(buf))
+
+
 ARROW = [
     "1                       ",
     "11                      ",
@@ -477,6 +531,7 @@ PALETTES = {
     "lumen": {"ink": "#1a1c19", "paper": "#f6f4ef", "accent": "#3f8f86", "clay": "#c46b4a", "deep": "#243531"},
     "drift": {"ink": "#1c3f3a", "paper": "#f4faf8", "accent": "#5eaea4", "clay": "#d08a62", "deep": "#1c3f3a"},
     "keel": {"ink": "#20242a", "paper": "#f6f6f4", "accent": "#c4553a", "clay": "#e0b15a", "deep": "#2e323a"},
+    "nightwave": {"ink": "#f4f7ff", "paper": "#f4f7ff", "accent": "#00e5ff", "clay": "#ff2e88", "deep": "#000000"},
 }
 
 
@@ -672,6 +727,30 @@ SCHEMES = {
         "neutral": (224, 177, 90),
         "positive": (80, 170, 120),
     },
+    "nightwave": {
+        "button": (10, 10, 12),
+        "button_alt": (22, 22, 28),
+        "button_fg": (244, 247, 255),
+        "view": (0, 0, 0),
+        "view_alt": (14, 14, 18),
+        "view_fg": (244, 247, 255),
+        "window": (0, 0, 0),
+        "window_alt": (10, 10, 12),
+        "window_fg": (244, 247, 255),
+        "sel_bg": (0, 229, 255),
+        "sel_fg": (0, 0, 0),
+        "focus": (0, 229, 255),
+        "tooltip_bg": (0, 0, 0),
+        "tooltip_fg": (244, 247, 255),
+        "comp_bg": (0, 0, 0),
+        "comp_bg_alt": (18, 0, 24),
+        "comp_fg": (244, 247, 255),
+        "header_bg": (0, 0, 0),
+        "header_fg": (244, 247, 255),
+        "negative": (255, 46, 136),
+        "neutral": (255, 196, 220),
+        "positive": (0, 229, 255),
+    },
 }
 
 STYLES = {
@@ -739,6 +818,22 @@ STYLES = {
         "sound": "surfos-crest",
         "wallpaper": "SurfOSKeel",
     },
+    "nightwave": {
+        "display": "Nightwave",
+        "era": "1980s",
+        "summary": "True-black panels, cyan and magenta neon, and a sunset grid.",
+        "completeness": "full",
+        "launch_align": "leading",
+        "thickness": 46,
+        "radius": 2,
+        "translucent": False,
+        "scheme": "SurfOSNightwave",
+        "decoration_library": "org.kde.kwin.aurorae",
+        "decoration_theme": "__aurorae__svg__surfos-nightwave",
+        "cursor": "surfos-nightwave-cursors",
+        "sound": "surfos-nightwave",
+        "wallpaper": "SurfOSNightwave",
+    },
 }
 
 
@@ -803,6 +898,18 @@ def panel_svg(style_id: str) -> str:
   <rect width="200" height="48" fill="#d7ebe6" fill-opacity="0.92"/>
 </svg>
 """
+    if style_id == "nightwave":
+        return """<svg xmlns="http://www.w3.org/2000/svg" width="200" height="48">
+  <defs>
+    <filter id="glow" x="-10%" y="-80%" width="120%" height="260%">
+      <feGaussianBlur stdDeviation="1.6"/>
+    </filter>
+  </defs>
+  <rect width="200" height="48" fill="#000000"/>
+  <rect width="200" height="3" fill="#00E5FF" filter="url(#glow)"/>
+  <rect y="45" width="200" height="3" fill="#FF2E88" filter="url(#glow)"/>
+</svg>
+"""
     return """<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40">
   <rect width="200" height="40" fill="#20242a"/>
 </svg>
@@ -819,6 +926,13 @@ def dialog_svg(style_id: str) -> str:
     elif style_id == "drift":
         fill = "#f4faf8"
         radius = 10
+    elif style_id == "nightwave":
+        fill = "#000000"
+        radius = 2
+        return f"""<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80">
+  <rect width="120" height="80" rx="{radius}" fill="{fill}" stroke="#00E5FF" stroke-width="2"/>
+</svg>
+"""
     else:
         fill = "#f6f6f4"
         radius = 0
@@ -855,10 +969,10 @@ def aurorae_svg(active_top: str, button: str, edge: str) -> str:
 """
 
 
-def auroraerc(text: str) -> str:
+def auroraerc(text: str, inactive: str = "180,176,168") -> str:
     return f"""[General]
 ActiveTextColor={text}
-InactiveTextColor=180,176,168
+InactiveTextColor={inactive}
 UseTextShadow=false
 TitleAlignment=Left
 TitleVerticalAlignment=Center
@@ -1014,6 +1128,57 @@ def crest_sounds() -> dict[str, bytes]:
     }
 
 
+def square_tone(freq: float, duration: float, volume: float = 0.2, rate: int = 44100) -> list[float]:
+    """Soft square wave from odd harmonics. Original synthesis, not a sampled recording."""
+    n = int(rate * duration)
+    weights = ((1, 1.0), (3, 1.0 / 3.0), (5, 1.0 / 5.0), (7, 1.0 / 7.0))
+    scale = sum(weight for _, weight in weights)
+    out: list[float] = []
+    for i in range(n):
+        t = i / rate
+        attack = min(1.0, t / 0.006)
+        release = min(1.0, max(0.0, (duration - t) / 0.03))
+        sample = 0.0
+        for harmonic, weight in weights:
+            sample += weight * math.sin(2 * math.pi * freq * harmonic * t)
+        out.append(sample / scale * attack * release * volume)
+    return out
+
+
+def nightwave_sounds() -> dict[str, bytes]:
+    gap = tone([0.0], 0.03, 0.0)
+    login = seq(
+        [
+            square_tone(220.0, 0.09),
+            gap,
+            square_tone(277.18, 0.09),
+            gap,
+            square_tone(329.63, 0.09),
+            gap,
+            square_tone(440.0, 0.16, 0.18),
+        ]
+    )
+    logout = seq(
+        [
+            square_tone(440.0, 0.08, 0.16),
+            gap,
+            square_tone(329.63, 0.08, 0.16),
+            gap,
+            square_tone(196.0, 0.16, 0.18),
+        ]
+    )
+    bell = square_tone(987.77, 0.11, 0.16)
+    warning = seq([square_tone(110.0, 0.1, 0.22), gap, square_tone(110.0, 0.14, 0.22)])
+    error = seq([square_tone(103.83, 0.12, 0.2), square_tone(155.56, 0.16, 0.18)])
+    return {
+        "desktop-login.wav": wav(login),
+        "desktop-logout.wav": wav(logout),
+        "bell.wav": wav(bell),
+        "dialog-warning.wav": wav(warning),
+        "dialog-error.wav": wav(error),
+    }
+
+
 def lumen_sounds() -> dict[str, bytes]:
     login = tone([523.25], 0.45, 0.16)
     logout = tone([349.23], 0.4, 0.14)
@@ -1035,6 +1200,7 @@ def generate(out: Path) -> None:
         "lumen": ("SurfOSLumen", lumen_wallpaper()),
         "drift": ("SurfOSDrift", drift_wallpaper()),
         "keel": ("SurfOSKeel", keel_wallpaper()),
+        "nightwave": ("SurfOSNightwave", nightwave_wallpaper()),
     }
     for style_id, (folder, blob) in wallpapers.items():
         write(out / "wallpapers" / folder / "contents" / "images" / "1280x720.png", blob)
@@ -1066,14 +1232,19 @@ def generate(out: Path) -> None:
     for style_id, top, button, edge, text in (
         ("crest", "#0e4e56", "#d4654a", "#147a78", "244,239,228"),
         ("lumen", "#243531", "#c46b4a", "#3f8f86", "246,244,239"),
+        ("nightwave", "#000000", "#FF2E88", "#00E5FF", "244,247,255"),
     ):
         base = out / "aurorae" / "themes" / f"surfos-{style_id}"
         write(base / "decoration.svg", aurorae_svg(top, button, edge))
-        write(base / "decoration-inactive.svg", aurorae_svg("#5c6562", "#8a8078", "#6d7672"))
-        write(base / "auroraerc", auroraerc(text))
+        if style_id == "nightwave":
+            write(base / "decoration-inactive.svg", aurorae_svg("#000000", "#6e2450", "#086878"))
+            write(base / "auroraerc", auroraerc(text, "210,214,220"))
+        else:
+            write(base / "decoration-inactive.svg", aurorae_svg("#5c6562", "#8a8078", "#6d7672"))
+            write(base / "auroraerc", auroraerc(text))
         write(base / "metadata.desktop", aurorae_meta(STYLES[style_id]["display"], f"surfos-{style_id}"))
 
-    for style_id in ("crest", "lumen"):
+    for style_id in ("crest", "lumen", "nightwave"):
         svg_map = icons(PALETTES[style_id])
         theme = out / "icons" / f"surfos-{style_id}"
         inherits = "breeze,hicolor" if style_id == "crest" else "surfos-crest,breeze,hicolor"
@@ -1099,6 +1270,7 @@ def generate(out: Path) -> None:
     for style_id, fill_rgb, edge in (
         ("crest", (230, 194, 122), (14, 78, 86)),
         ("lumen", (26, 28, 25), (63, 143, 134)),
+        ("nightwave", (0, 229, 255), (255, 46, 136)),
     ):
         cdir = out / "icons" / f"surfos-{style_id}-cursors"
         write(cdir / "index.theme", cursor_index(STYLES[style_id]["display"]))
@@ -1107,7 +1279,11 @@ def generate(out: Path) -> None:
         for name in ("left_ptr", "arrow", "default", "top_left_arrow", "right_ptr"):
             write(cdir / "cursors" / name, blob)
 
-    for style_id, sounds in (("crest", crest_sounds()), ("lumen", lumen_sounds())):
+    for style_id, sounds in (
+        ("crest", crest_sounds()),
+        ("lumen", lumen_sounds()),
+        ("nightwave", nightwave_sounds()),
+    ):
         sdir = out / "sounds" / f"surfos-{style_id}"
         write(sdir / "index.theme", sound_index(STYLES[style_id]["display"]))
         for name, blob in sounds.items():

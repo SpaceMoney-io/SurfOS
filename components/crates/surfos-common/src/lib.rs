@@ -14,7 +14,7 @@ use thiserror::Error;
 pub const PRODUCT: &str = "SurfOS";
 pub const VERSION: &str = "0.1.0";
 
-pub const STYLES: &[&str] = &["crest", "drift", "keel", "lumen"];
+pub const STYLES: &[&str] = &["crest", "drift", "keel", "lumen", "nightwave"];
 
 /// Settings a running system is not allowed to change.
 /// Developer mode is also locked: it exists only on an image that was
@@ -114,6 +114,7 @@ mod tests {
     fn styles_and_locks_are_stable() {
         assert!(known_style("crest"));
         assert!(known_style("lumen"));
+        assert!(known_style("nightwave"));
         assert!(!known_style("luna"));
         assert!(is_locked_key("security.firewall"));
         assert!(is_locked_key("security.anything_new"));

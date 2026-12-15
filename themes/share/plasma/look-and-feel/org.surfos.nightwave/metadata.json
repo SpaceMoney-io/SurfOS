@@ -1,0 +1,10 @@
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Id": "org.surfos.nightwave",
+    "License": "GPL-3.0-or-later",
+    "Name": "SurfOS Nightwave",
+    "Version": "0.1.0"
+  }
+}
