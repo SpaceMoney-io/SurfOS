@@ -99,7 +99,7 @@ wait_plasma() {
 
 apply_style() {
     local id="$1"
-    surfos-wardrobe apply "$id" --share /usr/share --home "$HOME" >>/tmp/surfos-ci-tour.log 2>&1 || fail "wardrobe apply $id"
+    surfos-wardrobe --home "$HOME" apply "$id" >>/tmp/surfos-ci-tour.log 2>&1 || fail "wardrobe apply $id"
     local scheme theme wall
     case "$id" in
         crest) scheme=SurfOSCrest theme=surfos-crest wall=/usr/share/wallpapers/SurfOSCrest/contents/images/1280x720.png ;;
