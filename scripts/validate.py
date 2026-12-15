@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Static checks for the SurfOS tree. No network and no image build."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+BANNED = re.compile(
+    r"\b("
+    r"microsoft|windows|segoe|tahoma|calibri|verdana|consolas|cambria|"
+    r"candara|constantia|corbel|photoshop|illustrator|indesign|acrobat|"
+    r"premiere|lightroom|firefox|thunderbird|libreoffice|cortana|"
+    r"onedrive|powerpoint|wordpad"
+    r")\b",
+    re.IGNORECASE,
+)
+
+ALLOW_PREFIXES = (
+    "docs/APP_MAP.md",
+    "THIRD_PARTY_LICENSES",
+    "apps/",
+    "LICENSE-APACHE",
+    "LICENSE-GPL",
+)
+
+SECRET = re.compile(
+    r"BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY|AKIA[0-9A-Z]{16}|rootpw --plaintext"
+)
+
+TEXT_SUFFIXES = {
+    ".md",
+    ".toml",
+    ".json",
+    ".desktop",
+    ".conf",
+    ".rules",
+    ".service",
+    ".timer",
+    ".preset",
+    ".sh",
+    ".py",
+    ".qml",
+    ".svg",
+    ".colors",
+    ".ks",
+    ".ini",
+    ".xcu",
+    ".yml",
+    ".yaml",
+    ".css",
+    ".theme",
+    ".txt",
+    "",
+}
+
+
+def allowed(path: Path) -> bool:
+    rel = path.relative_to(ROOT).as_posix()
+    return rel.startswith(ALLOW_PREFIXES) or rel in ALLOW_PREFIXES
+
+
+def main() -> int:
+    errors: list[str] = []
+    for path in ROOT.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        if rel.startswith((".git/", "components/target/", "target/")):
+            continue
+        if rel == "scripts/validate.py":
+            continue
+        if path.name.endswith((".priv", ".pem")) or path.name in {"id_ed25519", "id_ed25519.pub"}:
+            errors.append(f"secret-like file: {rel}")
+            continue
+        if path.suffix.lower() in {".png", ".wav"} or "cursors/" in rel:
+            data = path.read_bytes()[:16]
+            if path.suffix == ".png" and not data.startswith(b"\x89PNG"):
+                errors.append(f"bad png: {rel}")
+            if path.suffix == ".wav" and not data.startswith(b"RIFF"):
+                errors.append(f"bad wav: {rel}")
+            if "/cursors/" in rel and path.name != "index.theme" and not data.startswith(b"Xcur"):
+                errors.append(f"bad cursor: {rel}")
+            continue
+        if path.suffix not in TEXT_SUFFIXES and path.name not in {
+            "Containerfile",
+            "LICENSE",
+            "LICENSE-APACHE",
+            "LICENSE-GPL",
+            "THIRD_PARTY_LICENSES",
+        }:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeError:
+            continue
+        if SECRET.search(text):
+            errors.append(f"secret marker: {rel}")
+        if not allowed(path) and (match := BANNED.search(text)):
+            errors.append(f"banned term {match.group(0)!r} in {rel}")
+
+    catalog = json.loads((ROOT / "apps/catalog.json").read_text(encoding="utf-8"))
+    if catalog.get("version") != 1 or len(catalog.get("apps", [])) < 20:
+        errors.append("catalog is incomplete")
+    names = {app["name"] for app in catalog["apps"]}
+    for required in ("Quill", "Abacus", "Deck", "Marlin", "Gull", "Breakwater", "Harbor", "Helm"):
+        if required not in names:
+            errors.append(f"catalog missing {required}")
+
+    crest = ROOT / "themes/share/surfos/styles/crest/manifest.toml"
+    lumen = ROOT / "themes/share/surfos/styles/lumen/manifest.toml"
+    drift = ROOT / "themes/share/surfos/styles/drift/SCAFFOLD"
+    if not crest.is_file() or not lumen.is_file() or not drift.is_file():
+        errors.append("theme tree is incomplete")
+
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+    print(f"validated {ROOT}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Helm
+Comment=Desktop settings. Protections stay on.
+Icon=surfos-helm
+Exec=surfos-helm show
+Terminal=true
+Categories=Settings;
+StartupNotify=true

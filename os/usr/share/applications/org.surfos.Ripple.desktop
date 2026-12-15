@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ripple
+Comment=Edit audio. Defaults to .wav.
+Icon=surfos-ripple
+Exec=surfos-harbor launch ripple
+Terminal=false
+Categories=AudioVideo;
+StartupNotify=true
+MimeType=audio/wav;audio/flac;

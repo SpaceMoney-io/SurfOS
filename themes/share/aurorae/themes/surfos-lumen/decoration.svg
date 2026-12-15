@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="80">
+  <rect id="decoration-top" width="120" height="28" fill="#243531"/>
+  <rect id="decoration-topleft" y="30" width="16" height="16" fill="#243531"/>
+  <rect id="decoration-topright" x="20" y="30" width="16" height="16" fill="#243531"/>
+  <rect id="decoration-left" x="40" y="30" width="8" height="28" fill="#3f8f86"/>
+  <rect id="decoration-right" x="52" y="30" width="8" height="28" fill="#3f8f86"/>
+  <rect id="decoration-bottom" x="64" y="30" width="40" height="8" fill="#3f8f86"/>
+  <rect id="decoration-bottomleft" x="108" y="30" width="12" height="12" fill="#3f8f86"/>
+  <rect id="decoration-bottomright" x="124" y="30" width="12" height="12" fill="#3f8f86"/>
+  <rect id="decoration-center" x="140" y="30" width="20" height="20" fill="#00000000"/>
+  <rect id="decoration-button-close-normal" x="170" y="4" width="16" height="16" rx="3" fill="#c46b4a"/>
+  <rect id="decoration-button-close-hover" x="190" y="4" width="16" height="16" rx="3" fill="#9c2f2f"/>
+  <rect id="decoration-button-close-pressed" x="210" y="4" width="16" height="16" rx="3" fill="#6e2222"/>
+  <rect id="decoration-button-close-deactivated" x="230" y="4" width="16" height="16" rx="3" fill="#8a8078"/>
+  <rect id="decoration-button-maximize-normal" x="170" y="26" width="16" height="16" rx="3" fill="#3f8f86"/>
+  <rect id="decoration-button-maximize-hover" x="190" y="26" width="16" height="16" rx="3" fill="#ffffff"/>
+  <rect id="decoration-button-maximize-pressed" x="210" y="26" width="16" height="16" rx="3" fill="#d0d0d0"/>
+  <rect id="decoration-button-maximize-deactivated" x="230" y="26" width="16" height="16" rx="3" fill="#8a8078"/>
+  <rect id="decoration-button-minimize-normal" x="170" y="48" width="16" height="16" rx="3" fill="#3f8f86"/>
+  <rect id="decoration-button-minimize-hover" x="190" y="48" width="16" height="16" rx="3" fill="#ffffff"/>
+  <rect id="decoration-button-minimize-pressed" x="210" y="48" width="16" height="16" rx="3" fill="#d0d0d0"/>
+  <rect id="decoration-button-minimize-deactivated" x="230" y="48" width="16" height="16" rx="3" fill="#8a8078"/>
+</svg>

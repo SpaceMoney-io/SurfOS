@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Core protections have no authorization path. A logged-in person cannot
+// approve these actions, and a developer image does not add an exception.
+
+polkit.addRule(function(action, subject) {
+    var id = action.id;
+    var locked = [
+        "org.freedesktop.Flatpak.",
+        "org.freedesktop.packagekit.",
+        "org.fedoraproject.FirewallD.",
+        "org.freedesktop.policykit.exec"
+    ];
+    for (var i = 0; i < locked.length; i++) {
+        if (id.indexOf(locked[i]) === 0) {
+            return polkit.Result.NO;
+        }
+    }
+    if (id.indexOf("org.selinux") === 0) {
+        return polkit.Result.NO;
+    }
+});

@@ -1,0 +1,10 @@
+[Unit]
+Description=Scan new files in Downloads
+
+[Service]
+ExecStart=/usr/bin/surfos-breakwater watch %h/Downloads
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Quill
+Comment=Write documents. Saves .docx by default.
+Icon=surfos-quill
+Exec=surfos-harbor launch quill
+Terminal=false
+Categories=Office;
+StartupNotify=true
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;

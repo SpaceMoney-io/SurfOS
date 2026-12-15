@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Template. scripts/build-image.sh substitutes @DISK_PASSPHRASE@ from the
+# environment into a temporary file that is not committed.
+text
+rootpw --lock
+zerombr
+clearpart --all --initlabel
+autopart --type=lvm --encrypted --passphrase=@DISK_PASSPHRASE@
+selinux --enforcing
+user --name=surfer --groups=surfos --password=@DISK_PASSPHRASE@
+reboot

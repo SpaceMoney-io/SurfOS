@@ -1,0 +1,13 @@
+SurfOS is distributed under two licenses.
+
+The Rust components under components/ are licensed under the Apache License,
+Version 2.0. The full text is in LICENSE-APACHE.
+
+Original themes, image configuration, scripts, and other files in this
+repository are licensed under the GNU General Public License, version 3,
+or any later version. The full text is in LICENSE-GPL.
+
+Third-party programs that SurfOS packages keep their own licenses. Those
+are listed in THIRD_PARTY_LICENSES.
+
+SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-or-later

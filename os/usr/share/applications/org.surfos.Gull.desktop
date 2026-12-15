@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gull
+Comment=Read and send mail.
+Icon=surfos-gull
+Exec=surfos-harbor launch gull
+Terminal=false
+Categories=Network;
+StartupNotify=true
+MimeType=message/rfc822;

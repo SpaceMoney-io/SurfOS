@@ -1,0 +1,44 @@
+name: check
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Theme assets are reproducible
+        run: python3 scripts/build_theme_assets.py --check
+      - name: Static policy checks
+        run: python3 scripts/validate.py
+      - name: Shell syntax
+        run: bash -n scripts/*.sh os/usr/libexec/surfos-firstboot os/etc/greenboot/check/required.d/01-surfos.sh
+      - name: Rust format
+        run: cargo fmt --check --manifest-path components/Cargo.toml --all
+      - name: Rust tests
+        run: cargo test --locked --manifest-path components/Cargo.toml --workspace
+      - name: Clippy
+        run: cargo clippy --locked --manifest-path components/Cargo.toml --workspace --all-targets -- -D warnings
+
+  image:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a disk image
+        env:
+          SURFOS_INSTALL_PASSPHRASE: ${{ secrets.SURFOS_INSTALL_PASSPHRASE }}
+        run: |
+          if [ -z "$SURFOS_INSTALL_PASSPHRASE" ]; then
+            echo "Add a repository secret named SURFOS_INSTALL_PASSPHRASE before dispatching the image job."
+            exit 2
+          fi
+          sudo apt-get update
+          sudo apt-get install -y podman
+          scripts/build-image.sh

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Cask
+Comment=Browse your document folders.
+Icon=surfos-cask
+Exec=surfos-harbor launch cask
+Terminal=false
+Categories=System;
+StartupNotify=true
+MimeType=inode/directory;

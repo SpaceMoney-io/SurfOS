@@ -1,0 +1,16 @@
+[Default Applications]
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.surfos.Quill.desktop
+application/vnd.oasis.opendocument.text=org.surfos.Quill.desktop
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.surfos.Abacus.desktop
+application/vnd.oasis.opendocument.spreadsheet=org.surfos.Abacus.desktop
+application/vnd.openxmlformats-officedocument.presentationml.presentation=org.surfos.Deck.desktop
+application/vnd.oasis.opendocument.presentation=org.surfos.Deck.desktop
+application/pdf=org.surfos.Parchment.desktop
+image/png=org.surfos.Brine.desktop
+image/jpeg=org.surfos.Brine.desktop
+image/svg+xml=org.surfos.Contour.desktop
+video/mp4=org.surfos.Spool.desktop
+audio/wav=org.surfos.Ripple.desktop
+audio/flac=org.surfos.Ripple.desktop
+text/plain=org.surfos.Jot.desktop
+inode/directory=org.surfos.Cask.desktop

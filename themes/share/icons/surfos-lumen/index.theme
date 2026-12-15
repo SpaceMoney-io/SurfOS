@@ -1,0 +1,20 @@
+[Icon Theme]
+Name=SurfOS Lumen
+Comment=Original SurfOS icons
+Inherits=surfos-crest,breeze,hicolor
+Example=surfos-cove
+Directories=scalable/apps,scalable/places
+
+[scalable/apps]
+Size=48
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[scalable/places]
+Size=48
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places

@@ -1,0 +1,8 @@
+{
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Id": "SurfOSCrest",
+    "License": "GPL-3.0-or-later",
+    "Name": "SurfOS Crest"
+  }
+}

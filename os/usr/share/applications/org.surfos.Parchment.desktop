@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Parchment
+Comment=Read and annotate PDFs.
+Icon=surfos-parchment
+Exec=surfos-harbor launch parchment
+Terminal=false
+Categories=Office;
+StartupNotify=true
+MimeType=application/pdf;

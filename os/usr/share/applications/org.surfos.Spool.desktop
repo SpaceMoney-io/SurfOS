@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Spool
+Comment=Play audio and video.
+Icon=surfos-spool
+Exec=surfos-harbor launch spool
+Terminal=false
+Categories=AudioVideo;
+StartupNotify=true
+MimeType=video/mp4;audio/mpeg;

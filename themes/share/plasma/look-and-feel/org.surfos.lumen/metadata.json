@@ -1,0 +1,10 @@
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Id": "org.surfos.lumen",
+    "License": "GPL-3.0-or-later",
+    "Name": "SurfOS Lumen",
+    "Version": "0.1.0"
+  }
+}

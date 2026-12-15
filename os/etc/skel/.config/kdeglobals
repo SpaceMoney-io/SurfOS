@@ -1,0 +1,16 @@
+[General]
+ColorScheme=SurfOSCrest
+TerminalApplication=konsole
+TerminalService=org.surfos.Sounding.desktop
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Noto Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=surfos-crest
+
+[KDE]
+LookAndFeelPackage=org.surfos.crest
+widgetStyle=Breeze

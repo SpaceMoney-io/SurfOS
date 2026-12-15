@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+-w /usr/sbin/setenforce -p x -k surfos-locked
+-w /etc/selinux/config -p wa -k surfos-locked
+-w /etc/nftables.conf -p wa -k surfos-locked
+-w /usr/lib/sysctl.d/ -p wa -k surfos-locked
+-w /usr/lib/bootc/kargs.d/ -p wa -k surfos-boot
+-w /etc/usbguard/rules.conf -p wa -k surfos-usb

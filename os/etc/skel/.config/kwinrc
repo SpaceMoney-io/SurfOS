@@ -1,0 +1,10 @@
+[org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__surfos-crest
+
+[org.kde.kdecoration3]
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__surfos-crest
+
+[Desktops]
+Number=1

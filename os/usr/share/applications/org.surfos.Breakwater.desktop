@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Breakwater
+Comment=Security posture and scan results.
+Icon=surfos-breakwater
+Exec=surfos-breakwater posture
+Terminal=true
+Categories=System;
+StartupNotify=true

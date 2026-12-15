@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Jot
+Comment=Plain text notes.
+Icon=surfos-jot
+Exec=surfos-jot show Documents/notes.txt
+Terminal=true
+Categories=Utility;
+StartupNotify=true
+MimeType=text/plain;

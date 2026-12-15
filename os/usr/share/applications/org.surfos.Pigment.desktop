@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pigment
+Comment=Draw and paint. Defaults to .png.
+Icon=surfos-pigment
+Exec=surfos-harbor launch pigment
+Terminal=false
+Categories=Graphics;
+StartupNotify=true
+MimeType=image/png;

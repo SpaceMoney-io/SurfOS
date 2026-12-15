@@ -1,0 +1,7 @@
+[Sound Theme]
+Name=SurfOS Lumen
+Inherits=
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

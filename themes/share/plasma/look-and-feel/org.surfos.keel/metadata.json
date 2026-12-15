@@ -1,0 +1,10 @@
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Id": "org.surfos.keel",
+    "License": "GPL-3.0-or-later",
+    "Name": "SurfOS Keel",
+    "Version": "0.1.0"
+  }
+}

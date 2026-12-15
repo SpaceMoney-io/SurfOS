@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Marlin
+Comment=Browse the web. Telemetry stays off.
+Icon=surfos-marlin
+Exec=surfos-harbor launch marlin
+Terminal=false
+Categories=Network;
+StartupNotify=true
+MimeType=text/html;application/pdf;

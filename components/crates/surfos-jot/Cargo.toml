@@ -1,0 +1,19 @@
+[package]
+name = "surfos-jot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SurfOS plain text editor"
+
+[dependencies]
+clap.workspace = true
+surfos-common = { path = "../surfos-common" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "surfos-jot"
+path = "src/main.rs"

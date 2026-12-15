@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Reelcut
+Comment=Edit video. Renders .mp4 by default.
+Icon=surfos-reelcut
+Exec=surfos-harbor launch reelcut
+Terminal=false
+Categories=AudioVideo;
+StartupNotify=true
+MimeType=video/mp4;

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wardrobe
+Comment=Choose a SurfOS desktop style.
+Icon=surfos-wardrobe
+Exec=surfos-wardrobe list
+Terminal=true
+Categories=Settings;
+StartupNotify=true

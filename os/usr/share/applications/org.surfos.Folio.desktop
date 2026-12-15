@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Folio
+Comment=Lay out pages. Exports .pdf.
+Icon=surfos-folio
+Exec=surfos-harbor launch folio
+Terminal=false
+Categories=Office;
+StartupNotify=true
+MimeType=application/pdf;

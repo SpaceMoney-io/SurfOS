@@ -1,0 +1,16 @@
+[package]
+name = "surfos-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Shared types for SurfOS system components"
+
+[dependencies]
+ed25519-dalek.workspace = true
+hex.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

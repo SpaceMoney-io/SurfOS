@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Harbor
+Comment=Signed application catalog.
+Icon=surfos-harbor
+Exec=surfos-harbor list
+Terminal=true
+Categories=System;
+StartupNotify=true

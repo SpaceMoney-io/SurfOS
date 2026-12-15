@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Category": "",
+    "Description": "Original SurfOS Crest desktop theme",
+    "Id": "surfos-crest",
+    "Name": "SurfOS Crest",
+    "Version": "0.1.0",
+    "License": "GPL-3.0-or-later"
+  },
+  "X-Plasma-API": "5.0"
+}

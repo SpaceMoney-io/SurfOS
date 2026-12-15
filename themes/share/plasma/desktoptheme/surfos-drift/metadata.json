@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Authors": [{"Name": "SurfOS contributors"}],
+    "Category": "",
+    "Description": "Original SurfOS Drift desktop theme",
+    "Id": "surfos-drift",
+    "Name": "SurfOS Drift",
+    "Version": "0.1.0",
+    "License": "GPL-3.0-or-later"
+  },
+  "X-Plasma-API": "5.0"
+}
