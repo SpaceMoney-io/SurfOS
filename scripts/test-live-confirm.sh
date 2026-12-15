@@ -21,7 +21,7 @@ printf '1\n' >"$block/sr0/removable"
 
 stamp="$tmp/confirmed.ks"
 set +e
-output="$(SURFOS_SYS_BLOCK="$block" SURFOS_STAMP="$stamp" "$script" <<'EOF'
+output="$(SURFOS_SYS_BLOCK="$block" SURFOS_STAMP="$stamp" "$script" --apply <<'EOF'
 nope
 EOF
 )"

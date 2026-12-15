@@ -3,9 +3,9 @@
 Use this when the computer is new, the drives are empty, and there is no
 operating system to start from. The installer is a hybrid ISO. It boots
 with UEFI whether Secure Boot is on or off, because it uses the
-distribution's signed shim and kernel. A legacy BIOS/CSM boot entry is
-included when the image builder writes one. If that entry does not appear,
-leave CSM off and boot the UEFI entry.
+distribution's signed shim and kernel. A legacy BIOS/CSM boot image is
+included. If that entry does not appear, leave CSM off and boot the UEFI
+entry.
 
 Check the published SHA-256 before you write the stick. The signature file
 next to the ISO is checked with the public key from the release. Do not

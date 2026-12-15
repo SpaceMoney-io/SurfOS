@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Shipped installer. It does not clear a disk. scripts/build-iso.sh inserts
-# the confirmation program, which writes the disk snippet only after ERASE.
+# Shipped kickstart fragment. It does not clear a disk. The live installer
+# writes a disk only after the operator types ERASE.
 text
 lang en_US.UTF-8
 keyboard us

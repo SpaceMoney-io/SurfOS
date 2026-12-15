@@ -1,17 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # List internal disks and write an install snippet only after ERASE.
-# Unattended mode is refused unless this boot is a CI guest with fw_cfg.
+# --apply partitions the chosen disk, formats LUKS2, and copies the live
+# system. Unattended mode is refused unless this boot is a CI guest with fw_cfg.
 set -euo pipefail
 
 sys_block="${SURFOS_SYS_BLOCK:-/sys/block}"
 stamp="${SURFOS_STAMP:-/tmp/surfos-confirmed.ks}"
 unattended=0
+apply=0
 fw_cfg="${SURFOS_FW_CFG:-/sys/firmware/qemu_fw_cfg/by_name}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --unattended) unattended=1 ;;
+        --apply) apply=1 ;;
         --stamp) stamp="$2"; shift ;;
         --sys-block) sys_block="$2"; shift ;;
         --fw-cfg) fw_cfg="$2"; shift ;;
@@ -19,6 +22,18 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ "$apply" == "1" && -f /usr/lib/surfos/ci-unattended ]]; then
+    unattended=1
+fi
+
+if [[ "$unattended" == "1" && -z "${SURFOS_SYS_BLOCK:-}" ]]; then
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        modprobe qemu_fw_cfg >/dev/null 2>&1 || true
+        [[ -d "$fw_cfg" ]] && break
+        sleep 1
+    done
+fi
 
 phrase_ok() {
     [[ "$1" == "ERASE" ]]
@@ -69,9 +84,20 @@ read_fw() {
     tr -d '\n' <"$path"
 }
 
-declare -a names=() models=() bytes=() blanks=()
+say() {
+    printf '%s\n' "$*"
+    if [[ "${SURFOS_SYS_BLOCK:-/sys/block}" == /sys/block && -c /dev/ttyS0 ]]; then
+        printf '%s\n' "$*" >/dev/ttyS0 || true
+    fi
+}
 
-if [[ -d "$sys_block" ]]; then
+scan_disks() {
+    names=()
+    models=()
+    bytes=()
+    blanks=()
+    [[ -d "$sys_block" ]] || return 0
+    local base name removable sectors size_bytes model blank
     for base in "$sys_block"/*; do
         [[ -e "$base" ]] || continue
         name="$(basename "$base")"
@@ -94,22 +120,32 @@ if [[ -d "$sys_block" ]]; then
         bytes+=("$size_bytes")
         blanks+=("$blank")
     done
+}
+
+declare -a names=() models=() bytes=() blanks=()
+scan_disks
+if [[ ${#names[@]} -eq 0 && "$sys_block" == /sys/block ]]; then
+    for _try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        sleep 2
+        scan_disks
+        [[ ${#names[@]} -gt 0 ]] && break
+    done
 fi
 
-echo "SurfOS installer"
-echo "This boot does not need a network."
+say "SurfOS installer"
+say "This boot does not need a network."
 if [[ ${#names[@]} -eq 0 ]]; then
-    echo "No internal disk was found." >&2
+    say "No internal disk was found."
     exit 1
 fi
 
-echo "Disks:"
+say "Disks:"
 for i in "${!names[@]}"; do
     state="has partitions"
     if [[ "${blanks[$i]}" == "1" ]]; then
         state="blank"
     fi
-    echo "  ${names[$i]}  ${models[$i]}  $(gib "${bytes[$i]}")  ${state}"
+    say "  ${names[$i]}  ${models[$i]}  $(gib "${bytes[$i]}")  ${state}"
 done
 
 account="surfer"
@@ -118,12 +154,12 @@ target=""
 
 if [[ "$unattended" == "1" ]]; then
     if [[ ! -d "$fw_cfg" ]]; then
-        echo "refusing unattended install" >&2
+        say "refusing unattended install"
         exit 1
     fi
     go="$(read_fw go || true)"
     if [[ "$go" != "1" ]]; then
-        echo "refusing unattended install" >&2
+        say "refusing unattended install"
         exit 1
     fi
     account="$(read_fw user || true)"
@@ -131,39 +167,39 @@ if [[ "$unattended" == "1" ]]; then
     target="$(read_fw disk || true)"
     phrase="ERASE"
 else
-    echo
-    echo "The chosen disk will be erased completely, including every partition."
-    echo "Type ERASE to continue. Anything else stops and writes nothing."
+    say ""
+    say "The chosen disk will be erased completely, including every partition."
+    say "Type ERASE to continue. Anything else stops and writes nothing."
     read -r phrase || true
     if ! phrase_ok "$phrase"; then
-        echo "Not confirmed. Nothing was written."
+        say "Not confirmed. Nothing was written."
         exit 1
     fi
     if [[ ${#names[@]} -eq 1 ]]; then
         target="${names[0]}"
     else
-        echo "Type the disk name to erase."
+        say "Type the disk name to erase."
         read -r target || true
     fi
-    echo "Account name [${account}]:"
+    say "Account name [${account}]:"
     read -r typed_account || true
     if [[ -n "${typed_account}" ]]; then
         account="$typed_account"
     fi
-    echo "Choose a passphrase of at least 8 characters. It unlocks the disk and the account."
+    say "Choose a passphrase of at least 8 characters. It unlocks the disk and the account."
     read -r passphrase || true
 fi
 
 if ! phrase_ok "${phrase:-}"; then
-    echo "Not confirmed. Nothing was written."
+    say "Not confirmed. Nothing was written."
     exit 1
 fi
 if ! valid_account "$account"; then
-    echo "Account name is not usable." >&2
+    say "Account name is not usable."
     exit 1
 fi
 if ! valid_pass "$passphrase"; then
-    echo "Passphrase was rejected." >&2
+    say "Passphrase was rejected."
     exit 1
 fi
 
@@ -174,7 +210,7 @@ for name in "${names[@]}"; do
     fi
 done
 if [[ "$found" != "1" ]]; then
-    echo "That disk is not an internal target." >&2
+    say "That disk is not an internal target."
     exit 1
 fi
 
@@ -186,5 +222,150 @@ clearpart --all --initlabel --drives=${target}
 autopart --type=lvm --encrypted --passphrase=${passphrase} --luks-version=luks2
 user --name=${account} --groups=surfos --password=${passphrase}
 EOF
-echo "Confirmed ${target}."
-echo "SURFOS-INSTALLER-SCREEN"
+say "Confirmed ${target}."
+say "SURFOS-INSTALLER-SCREEN"
+
+if [[ "$apply" != "1" ]]; then
+    exit 0
+fi
+
+apply_install() {
+    local disk="/dev/${target}" esp rootp src kver luks_uuid root_uuid esp_uuid
+    local shim boot mm keyfile=""
+    [[ -b "$disk" ]] || { say "Target disk is missing."; exit 1; }
+    [[ -d "/sys/block/${target}" ]] || { say "Target is not a whole disk."; exit 1; }
+    if findmnt -n -o SOURCE / 2>/dev/null | grep -q "$disk"; then
+        say "Refusing to erase the running system disk."
+        exit 1
+    fi
+
+    say "Erasing ${target} and installing SurfOS."
+    parted -s "$disk" mklabel gpt \
+        mkpart ESP fat32 1MiB 513MiB \
+        set 1 esp on \
+        mkpart root 513MiB 100%
+    udevadm settle || true
+    esp=""
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        if [[ -b "${disk}p1" && -b "${disk}p2" ]]; then
+            esp="${disk}p1"
+            rootp="${disk}p2"
+            break
+        fi
+        if [[ -b "${disk}1" && -b "${disk}2" ]]; then
+            esp="${disk}1"
+            rootp="${disk}2"
+            break
+        fi
+        sleep 0.5
+        udevadm settle || true
+    done
+    [[ -n "$esp" ]] || { say "Partitions did not appear."; exit 1; }
+
+    printf '%s' "$passphrase" | cryptsetup luksFormat --type luks2 --batch-mode \
+        --pbkdf argon2id --pbkdf-memory 131072 --key-file - "$rootp"
+    printf '%s' "$passphrase" | cryptsetup open --key-file - "$rootp" surfos-root
+    mkfs.ext4 -F -L surfos-root /dev/mapper/surfos-root
+    mkfs.vfat -F 32 -n SURFESP "$esp"
+    mkdir -p /mnt/sysroot
+    mount /dev/mapper/surfos-root /mnt/sysroot
+    mkdir -p /mnt/sysroot/boot/efi
+    mount "$esp" /mnt/sysroot/boot/efi
+
+    src=/run/rootfsbase
+    if [[ ! -d "$src/usr" ]]; then
+        src=/
+    fi
+    rsync -aH --numeric-ids \
+        --exclude proc --exclude sys --exclude dev --exclude run \
+        --exclude tmp --exclude mnt --exclude var/tmp \
+        "$src"/ /mnt/sysroot/
+    mkdir -p /mnt/sysroot/proc /mnt/sysroot/sys /mnt/sysroot/dev /mnt/sysroot/run \
+        /mnt/sysroot/tmp /mnt/sysroot/mnt /mnt/sysroot/boot/efi/surfos \
+        /mnt/sysroot/boot/efi/EFI/BOOT /mnt/sysroot/boot/efi/loader/entries
+    mount --bind /proc /mnt/sysroot/proc
+    mount --bind /sys /mnt/sysroot/sys
+    mount --bind /dev /mnt/sysroot/dev
+    mount --bind /run /mnt/sysroot/run
+
+    if ! chroot /mnt/sysroot getent group surfos >/dev/null; then
+        chroot /mnt/sysroot groupadd --system surfos
+    fi
+    if chroot /mnt/sysroot id -u "$account" >/dev/null 2>&1; then
+        chroot /mnt/sysroot usermod -a -G surfos "$account"
+    else
+        chroot /mnt/sysroot useradd -m -G surfos -s /bin/bash "$account"
+    fi
+    printf '%s:%s\n' "$account" "$passphrase" | chroot /mnt/sysroot chpasswd
+
+    luks_uuid="$(cryptsetup luksUUID "$rootp")"
+    root_uuid="$(blkid -s UUID -o value /dev/mapper/surfos-root)"
+    esp_uuid="$(blkid -s UUID -o value "$esp")"
+    if [[ -f /mnt/sysroot/usr/lib/surfos/ci-unattended ]]; then
+        keyfile=/mnt/sysroot/etc/surfos-ci.key
+        dd if=/dev/urandom of="$keyfile" bs=64 count=1 status=none
+        chmod 0400 "$keyfile"
+        printf '%s' "$passphrase" | cryptsetup luksAddKey --key-file=- "$rootp" "$keyfile"
+        printf 'surfos UUID=%s /etc/surfos-ci.key luks,discard\n' "$luks_uuid" > /mnt/sysroot/etc/crypttab
+        mkdir -p /mnt/sysroot/etc/dracut.conf.d
+        printf 'install_items+=" /etc/surfos-ci.key "\n' > /mnt/sysroot/etc/dracut.conf.d/40-ci-key.conf
+    else
+        printf 'surfos UUID=%s none luks,discard\n' "$luks_uuid" > /mnt/sysroot/etc/crypttab
+    fi
+    chmod 0644 /mnt/sysroot/etc/crypttab
+    cat > /mnt/sysroot/etc/fstab <<EOF
+UUID=${root_uuid} / ext4 defaults 0 1
+UUID=${esp_uuid} /boot/efi vfat umask=0077,shortname=winnt 0 2
+EOF
+
+    if [[ -f /mnt/sysroot/etc/selinux/targeted/contexts/files/file_contexts ]]; then
+        setfiles -F \
+            -e /mnt/sysroot/proc -e /mnt/sysroot/sys -e /mnt/sysroot/dev -e /mnt/sysroot/run \
+            -r /mnt/sysroot \
+            /mnt/sysroot/etc/selinux/targeted/contexts/files/file_contexts \
+            /mnt/sysroot || say "Some files could not be labeled."
+    fi
+
+    kver="$(ls /mnt/sysroot/usr/lib/modules)"
+    kver="${kver%%$'\n'*}"
+    [[ -n "$kver" ]] || { say "The image has no kernel."; exit 1; }
+    chroot /mnt/sysroot dracut --force --no-hostonly --add crypt --kver "$kver" /tmp/surfos-initrd.img
+    cp -a "/mnt/sysroot/usr/lib/modules/${kver}/vmlinuz" /mnt/sysroot/boot/efi/surfos/vmlinuz
+    cp -a /mnt/sysroot/tmp/surfos-initrd.img /mnt/sysroot/boot/efi/surfos/initrd.img
+
+    shim="$(find /mnt/sysroot/usr /mnt/sysroot/boot -name shimx64.efi -type f 2>/dev/null | head -n 1 || true)"
+    boot="$(find /mnt/sysroot/usr/lib/systemd/boot -name systemd-bootx64.efi -type f 2>/dev/null | head -n 1 || true)"
+    mm="$(find /mnt/sysroot/usr /mnt/sysroot/boot -name mmx64.efi -type f 2>/dev/null | head -n 1 || true)"
+    [[ -n "$shim" && -n "$boot" ]] || { say "Signed boot files are missing."; exit 1; }
+    cp -a "$shim" /mnt/sysroot/boot/efi/EFI/BOOT/BOOTX64.EFI
+    cp -a "$boot" /mnt/sysroot/boot/efi/EFI/BOOT/grubx64.efi
+    if [[ -n "$mm" ]]; then
+        cp -a "$mm" /mnt/sysroot/boot/efi/EFI/BOOT/mmx64.efi
+    fi
+    cat > /mnt/sysroot/boot/efi/loader/loader.conf <<EOF
+default surfos
+timeout 3
+EOF
+    cat > /mnt/sysroot/boot/efi/loader/entries/surfos.conf <<EOF
+title SurfOS
+linux /surfos/vmlinuz
+initrd /surfos/initrd.img
+options root=UUID=${root_uuid} rd.luks.uuid=${luks_uuid} rd.luks.options=discard console=tty0 console=ttyS0,115200
+EOF
+
+    sync
+    umount /mnt/sysroot/run || true
+    umount /mnt/sysroot/dev || true
+    umount /mnt/sysroot/sys || true
+    umount /mnt/sysroot/proc || true
+    umount /mnt/sysroot/boot/efi
+    umount /mnt/sysroot
+    cryptsetup close surfos-root
+    sync
+    say "SURFOS-INSTALL-OK"
+    if [[ ! -f /usr/lib/surfos/ci-unattended ]]; then
+        systemctl reboot || true
+    fi
+}
+
+apply_install

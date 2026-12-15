@@ -41,6 +41,14 @@ RUN dnf -y install \
         clevis-luks \
         clevis-pin-tpm2 \
         clevis-systemd \
+        cryptsetup \
+        parted \
+        dosfstools \
+        e2fsprogs \
+        rsync \
+        dracut \
+        dracut-live \
+        systemd-boot \
         greenboot \
         greenboot-default-health-checks \
         fwupd \

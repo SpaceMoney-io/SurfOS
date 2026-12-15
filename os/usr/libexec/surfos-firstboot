@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
+if [[ -f /usr/lib/surfos/ci-unattended ]]; then
+    printf 'SURFOS-BOOT-OK\n' > /dev/ttyS0 || true
+fi
+
 passwd -l root || true
 usermod -s /usr/sbin/nologin root || true
 
@@ -32,10 +36,6 @@ fi
 
 if ip -4 route show default 2>/dev/null | grep -q .; then
     printf '1\n' > /var/lib/surfos/updates-offered || true
-fi
-
-if [[ -f /usr/lib/surfos/ci-unattended ]]; then
-    printf 'SURFOS-BOOT-OK\n' > /dev/ttyS0 || true
 fi
 
 systemctl preset \

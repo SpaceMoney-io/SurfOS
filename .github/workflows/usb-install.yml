@@ -40,7 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y podman qemu-system-x86 ovmf qemu-utils python3
+          sudo apt-get install -y podman qemu-system-x86 ovmf qemu-utils python3 \
+            xorriso grub-pc-bin grub-common mtools dosfstools squashfs-tools
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
           sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
@@ -65,10 +66,10 @@ jobs:
           export SURFOS_ISO_FIRMWARE=uefi
           export SURFOS_ISO_SHOT=installer-uefi
           scripts/qemu-iso-install.sh
-          export SURFOS_CI_INSTALL=0
           export SURFOS_ISO_FIRMWARE=uefi-sb
           export SURFOS_ISO_SHOT=installer-uefi-secureboot
           scripts/qemu-iso-install.sh
+          export SURFOS_CI_INSTALL=0
           export SURFOS_ISO_FIRMWARE=bios
           export SURFOS_ISO_SHOT=installer-bios
           scripts/qemu-iso-install.sh

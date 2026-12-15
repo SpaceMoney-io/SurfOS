@@ -160,7 +160,7 @@ def main() -> None:
     parser.add_argument("--passphrase", default="")
     parser.add_argument("--account", default="surfer")
     parser.add_argument("--target-disk", default="vda")
-    parser.add_argument("--banner-seconds", type=int, default=180)
+    parser.add_argument("--banner-seconds", type=int, default=600)
     parser.add_argument("--install-seconds", type=int, default=5400)
     args = parser.parse_args()
 
@@ -171,7 +171,7 @@ def main() -> None:
     args.shots.mkdir(parents=True, exist_ok=True)
     if not args.disk.exists():
         subprocess.run(
-            ["qemu-img", "create", "-f", "qcow2", str(args.disk), "16G"],
+            ["qemu-img", "create", "-f", "qcow2", str(args.disk), "32G"],
             check=True,
         )
     serial = args.work / f"{args.name}.serial"
@@ -189,7 +189,7 @@ def main() -> None:
         "qemu-system-x86_64",
         *machine,
         "-m",
-        "4096",
+        "6144",
         "-smp",
         "2",
         "-display",
@@ -250,7 +250,8 @@ def main() -> None:
                 break
             time.sleep(2)
         if not seen:
-            raise SystemExit(f"{args.name} did not reach the installer")
+            tail = serial.read_bytes()[-4000:].decode("utf-8", "replace")
+            raise SystemExit(f"{args.name} did not reach the installer\n{tail}")
         time.sleep(2)
         shot(client, args.work, args.shots, args.name)
         if not args.ci_install:
@@ -262,7 +263,8 @@ def main() -> None:
                 break
             time.sleep(5)
         else:
-            raise SystemExit("install did not finish")
+            tail = serial.read_bytes()[-4000:].decode("utf-8", "replace")
+            raise SystemExit(f"install did not finish\n{tail}")
         client.command("eject", {"device": "cd0"})
         client.command("system_reset")
         deadline = time.time() + args.install_seconds
@@ -275,7 +277,8 @@ def main() -> None:
                 shot(client, args.work, args.shots, f"{args.name}-first-boot")
                 return
             time.sleep(5)
-        raise SystemExit("installed system did not boot")
+        tail = serial.read_bytes()[-4000:].decode("utf-8", "replace")
+        raise SystemExit(f"installed system did not boot\n{tail}")
     finally:
         if proc.poll() is None:
             proc.terminate()
