@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build a SurfOS disk image. The disk passphrase is read from the environment
-# and written only to a temporary kickstart that is deleted on exit.
+# and written only to a temporary config that is deleted on exit. It is not
+# printed.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,33 +18,58 @@ if ! command -v podman >/dev/null 2>&1; then
     exit 1
 fi
 
+if [[ "$(id -u)" -eq 0 ]]; then
+    podman=(podman)
+else
+    podman=(sudo podman)
+fi
+
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 python3 - "$tmp" <<'PY'
 import os
 import pathlib
 import sys
-template = pathlib.Path("os/installer/lab.ks.in").read_text(encoding="utf-8")
+
 passphrase = os.environ["SURFOS_INSTALL_PASSPHRASE"]
-if "@" in passphrase or "\n" in passphrase:
-    raise SystemExit("passphrase must not contain @ or a newline")
-pathlib.Path(sys.argv[1]).write_text(template.replace("@DISK_PASSPHRASE@", passphrase), encoding="utf-8")
+if not passphrase or any(char in passphrase for char in "\n\"\\"):
+    raise SystemExit("passphrase must be one line and must not contain quotes")
+pathlib.Path(sys.argv[1]).write_text(
+    "[[customizations.user]]\n"
+    'name = "surfer"\n'
+    f'password = "{passphrase}"\n'
+    'groups = ["surfos"]\n'
+    "\n"
+    "[[customizations.filesystem]]\n"
+    'mountpoint = "/"\n'
+    'minsize = "16 GiB"\n',
+    encoding="utf-8",
+)
+os.chmod(sys.argv[1], 0o600)
 PY
 
-developer="${SURFOS_DEVELOPER:-0}"
-podman build \
+screens="${SURFOS_CI_SCREENS:-0}"
+build_args=(--build-arg "SURFOS_DEVELOPER=${SURFOS_DEVELOPER:-0}")
+if [[ "$screens" == "1" ]]; then
+    build_args+=(--build-arg SURFOS_CI_SCREENS=1)
+fi
+
+"${podman[@]}" build \
     --file os/Containerfile \
-    --build-arg "SURFOS_DEVELOPER=${developer}" \
+    "${build_args[@]}" \
     --tag surfos:latest \
     "$root"
 
 mkdir -p out
-podman run --rm --privileged \
+"${podman[@]}" run --rm --privileged \
     -v "$root/out:/output" \
-    -v "$tmp:/config.ks:ro" \
+    -v "$tmp:/config.toml:ro" \
+    -v /var/lib/containers/storage:/var/lib/containers/storage \
     quay.io/centos-bootc/bootc-image-builder:latest \
     --type qcow2 \
-    --local \
+    --rootfs ext4 \
+    --chown "$(id -u):$(id -g)" \
+    --config /config.toml \
     surfos:latest
 
 echo "image: $root/out"

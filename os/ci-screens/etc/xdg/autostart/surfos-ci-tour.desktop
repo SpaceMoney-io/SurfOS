@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SurfOS screenshot tour
+Comment=CI-only desktop tour. Not part of the release image.
+Exec=/usr/libexec/surfos-ci-tour
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

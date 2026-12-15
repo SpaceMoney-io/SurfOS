@@ -9,6 +9,7 @@
 FROM quay.io/fedora/fedora-bootc:42
 
 ARG SURFOS_DEVELOPER=0
+ARG SURFOS_CI_SCREENS=0
 
 RUN dnf -y install \
         plasma-desktop \
@@ -74,9 +75,11 @@ COPY os/usr /usr
 COPY os/etc /etc
 COPY apps/catalog.json /usr/share/surfos/catalog.json
 COPY apps/rebrand /usr/share/surfos/rebrand
+COPY os/ci-screens /tmp/ci-screens
 
 RUN printf '1\n' > /usr/share/surfos/telemetry-disabled \
     && mkdir -p /usr/lib/surfos /var/lib/surfos/breakwater /var/lib/surfos/tide /etc/usbguard/rules.d \
+    && getent group surfos >/dev/null || groupadd --system surfos \
     && if [ "$SURFOS_DEVELOPER" = "1" ]; then \
          printf '1\n' > /usr/lib/surfos/developer-mode; \
          dnf -y install gcc git podman toolbox && dnf -y clean all; \
@@ -88,5 +91,24 @@ RUN printf '1\n' > /usr/share/surfos/telemetry-disabled \
     && usermod -s /usr/sbin/nologin root \
     && (dnf -y remove sudo || true) \
     && chmod 0755 /usr/libexec/surfos-firstboot /usr/libexec/install-aibot.sh /usr/bin/surfos-aibot-enroll /etc/greenboot/check/required.d/01-surfos.sh \
+    && mkdir -p /etc/systemd/system/multi-user.target.wants \
+                /etc/systemd/system/graphical.target.wants \
+                /etc/systemd/system/timers.target.wants \
+    && ln -sfn /usr/lib/systemd/system/graphical.target /etc/systemd/system/default.target \
+    && ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/display-manager.service \
+    && ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/graphical.target.wants/sddm.service \
+    && for unit in nftables.service usbguard.service surfos-breakwater.service surfos-firstboot.service auditd.service chronyd.service; do \
+         ln -sfn "/usr/lib/systemd/system/${unit}" "/etc/systemd/system/multi-user.target.wants/${unit}"; \
+       done \
+    && ln -sfn /usr/lib/systemd/system/surfos-tide.timer /etc/systemd/system/timers.target.wants/surfos-tide.timer \
+    && if [ "$SURFOS_CI_SCREENS" = "1" ]; then \
+         dnf -y install qutebrowser && dnf -y clean all; \
+         cp -a /tmp/ci-screens/etc/. /etc/; \
+         cp -a /tmp/ci-screens/usr/. /usr/; \
+         rm -f /usr/share/surfos/require-secure-boot; \
+         chmod 0755 /usr/libexec/surfos-ci-tour /usr/libexec/surfos-ci-mount; \
+         ln -sfn /usr/lib/systemd/system/surfos-ci-share.service /etc/systemd/system/graphical.target.wants/surfos-ci-share.service; \
+       fi \
+    && rm -rf /tmp/ci-screens \
     && /usr/libexec/install-aibot.sh \
     && bootc container lint

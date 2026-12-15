@@ -112,6 +112,11 @@ def main() -> int:
         if required not in names:
             errors.append(f"catalog missing {required}")
 
+    if (ROOT / "os/etc/sddm.conf.d/20-ci-autologin.conf").exists():
+        errors.append("CI autologin must not ship in the release tree")
+    if "SURFOS_CI_SCREENS=0" not in (ROOT / "os/Containerfile").read_text(encoding="utf-8"):
+        errors.append("CI screenshot mode must default off")
+
     lock = (ROOT / "os/usr/share/surfos/aibot.lock").read_text(encoding="utf-8")
     if "9ba87dd461a5d7513d698900f2ce6123183efa33" not in lock:
         errors.append("AI-Bot pin is missing")
