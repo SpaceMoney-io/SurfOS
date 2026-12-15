@@ -88,7 +88,7 @@ sudo mount "${loop}p1" "$mnt/boot/efi"
     -v /dev:/dev \
     -v "$mnt:/target" \
     docker.io/library/surfos:latest \
-    bootc install to-filesystem --wipe /target
+    bootc install to-filesystem /target
 sudo umount "$mnt/boot/efi"
 sudo umount "$mnt"
 sudo losetup -d "$loop"
