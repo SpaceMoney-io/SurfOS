@@ -47,9 +47,21 @@ ask_key() {
 
 signal_shot() {
     local name="$1"
-    if command -v spectacle >/dev/null 2>&1 && [[ -d /mnt/ci && -w /mnt/ci ]]; then
-        spectacle -b -n -o "/mnt/ci/${name}.png" >>/tmp/surfos-ci-tour.log 2>&1 || log "spectacle failed for $name"
+    local dest="/mnt/ci/${name}.png"
+    if ! pgrep -x plasmashell >/dev/null 2>&1; then
+        fail "$name was taken before plasmashell was running"
     fi
+    rm -f "$dest"
+    spectacle -b -n -o "$dest" >>/tmp/surfos-ci-tour.log 2>&1 || fail "spectacle failed for $name"
+    local size
+    size="$(stat -c%s "$dest" 2>/dev/null || echo 0)"
+    if [[ "$size" -lt 20000 ]]; then
+        fail "$name screenshot is only ${size} bytes; the desktop was not on screen"
+    fi
+    if [[ -n "${LAST_SHOT:-}" ]] && cmp -s "$LAST_SHOT" "$dest"; then
+        fail "$name is the same image as the previous screenshot"
+    fi
+    LAST_SHOT="$dest"
     log "ready $name"
     share_log
     printf 'READY %s\n' "$name" >/dev/ttyS0 2>/dev/null || true
@@ -82,9 +94,14 @@ wait_plasma() {
     local bin i
     bin="$(qdbus_bin)"
     for i in $(seq 1 180); do
-        if pgrep -x plasmashell >/dev/null 2>&1; then
-            log "plasmashell is running"
-            return 0
+        if pgrep -x plasmashell >/dev/null 2>&1 && ! pgrep -x ksplashqml >/dev/null 2>&1; then
+            sleep 6
+            if pgrep -x plasmashell >/dev/null 2>&1 && ! pgrep -x ksplashqml >/dev/null 2>&1; then
+                log "plasmashell is running and the splash is gone"
+                kquitapp6 org.kde.plasma-welcome >>/tmp/surfos-ci-tour.log 2>&1 || true
+                pkill -f plasma-welcome >>/tmp/surfos-ci-tour.log 2>&1 || true
+                return 0
+            fi
         fi
         if [[ -n "$bin" ]] && "$bin" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'print("ok")' >/dev/null 2>&1; then
             log "plasma is up"
@@ -112,8 +129,8 @@ apply_style() {
         keel) scheme=SurfOSKeel theme=surfos-keel wall=/usr/share/wallpapers/SurfOSKeel/contents/images/1280x720.png ;;
         *) fail "unknown style $id" ;;
     esac
-    plasma-apply-colorscheme "$scheme" >>/tmp/surfos-ci-tour.log 2>&1 || true
-    plasma-apply-wallpaperimage "$wall" >>/tmp/surfos-ci-tour.log 2>&1 || true
+    plasma-apply-colorscheme "$scheme" >>/tmp/surfos-ci-tour.log 2>&1 || fail "color scheme $scheme did not apply"
+    plasma-apply-wallpaperimage "$wall" >>/tmp/surfos-ci-tour.log 2>&1 || fail "wallpaper $wall did not apply"
     if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
         plasma-apply-desktoptheme "$theme" >>/tmp/surfos-ci-tour.log 2>&1 || true
     fi
@@ -122,7 +139,16 @@ apply_style() {
     if [[ -n "$bin" ]]; then
         "$bin" org.kde.KWin /KWin reconfigure >>/tmp/surfos-ci-tour.log 2>&1 || true
     fi
-    sleep 3
+    # A running shell does not pick up a new wallpaper until it is replaced.
+    plasmashell --replace >>/tmp/surfos-ci-tour.log 2>&1 &
+    local i
+    for i in $(seq 1 20); do
+        if pgrep -x plasmashell >/dev/null 2>&1 && ! pgrep -x ksplashqml >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
+    sleep 6
 }
 
 open_windows() {
@@ -225,15 +251,15 @@ shot_aibot() {
     qutebrowser --basedir "$HOME/.local/share/surfos/ci-qute" \
         --qt-arg name surfos \
         "http://127.0.0.1:8080/" >>/tmp/surfos-ci-tour.log 2>&1 &
-    sleep 8
+    sleep 14
     signal_shot "$name"
     pkill -x qutebrowser >/dev/null 2>&1 || true
     sleep 0.5
 }
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
-export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
+export QT_QPA_PLATFORM=xcb
+unset WAYLAND_DISPLAY || true
 mkdir -p "$HOME/.local/share/surfos" "$HOME/Downloads"
 chmod 700 "$HOME/.local/share/surfos"
 : >/tmp/surfos-ci-tour.log
@@ -289,6 +315,7 @@ done
 [[ "$ready" == 1 ]] || fail "AI-Bot did not listen on 127.0.0.1:8080"
 mkdir -p "$HOME/.local/share/surfos/ci-qute/config"
 cat >"$HOME/.local/share/surfos/ci-qute/config/config.py" <<'EOF'
+config.load_autoconfig(False)
 c.auto_save.session = False
 c.confirm_quit = ["never"]
 c.content.javascript.enabled = True
