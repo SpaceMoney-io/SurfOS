@@ -29,6 +29,10 @@ fi
 if clang_new_enough "$(clang_mm clang-22 2>/dev/null || true)"; then
     host_cc=clang-22
     host_cxx=clang++-22
+    if [[ ! -e /usr/lib/llvm-22/lib/libclang.so ]]; then
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libclang-22-dev
+    fi
+    export LIBCLANG_PATH=/usr/lib/llvm-22/lib
 elif clang_new_enough "$(clang_mm clang)"; then
     host_cc=clang
     host_cxx=clang++
@@ -57,6 +61,9 @@ if [[ ! -f "$wasi_sysroot/include/string.h" || ! -d "$wasi_sysroot/lib/wasm32-wa
     exit 1
 fi
 printf 'ac_add_options --with-wasi-sysroot=%s\n' "$wasi_sysroot" >> "$src/surfos.mozconfig"
+if [[ -n "${LIBCLANG_PATH:-}" ]]; then
+    printf 'ac_add_options --with-libclang-path=%s\n' "$LIBCLANG_PATH" >> "$src/surfos.mozconfig"
+fi
 echo '#include <string.h>' | "$host_cxx" --target=wasm32-wasip1 --sysroot="$wasi_sysroot" -c -x c++ - -o /tmp/surfos-wasi-check.o
 rm -f /tmp/surfos-wasi-check.o
 export MOZCONFIG="$src/surfos.mozconfig"
