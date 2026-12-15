@@ -31,6 +31,7 @@ SHOTS = [
     "aibot-connections",
     "aibot-security",
     "aibot-inspector",
+    "browser-window",
 ]
 KEYS = {"meta_l", "esc", "ret", "spc"}
 
@@ -193,7 +194,7 @@ def qemu_command(accel: str, qcow: Path, work: Path) -> list[str]:
         "-qmp",
         f"unix:{work / 'qmp.sock'},server=on,wait=off",
         "-serial",
-        f"file:{work / 'serial.log'}",
+        f"file:{work / 'logs' / 'serial.log'}",
         "-virtfs",
         f"local,path={work / 'share'},mount_tag=ci,security_model=mapped,id=ci0",
         "-drive",
@@ -369,7 +370,7 @@ def main() -> None:
                     send_key(client, key)
                     (share / "keysent").write_text("1\n", encoding="utf-8")
                 need.unlink(missing_ok=True)
-            serial = work / "serial.log"
+            serial = work / "logs" / "serial.log"
             if serial.is_file():
                 text = serial.read_bytes()
                 chunk = text[serial_pos:].decode("utf-8", "replace")
