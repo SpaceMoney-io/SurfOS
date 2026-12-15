@@ -38,11 +38,7 @@ pathlib.Path(sys.argv[1]).write_text(
     "[[customizations.user]]\n"
     'name = "surfer"\n'
     f'password = "{passphrase}"\n'
-    'groups = ["surfos"]\n'
-    "\n"
-    "[[customizations.filesystem]]\n"
-    'mountpoint = "/"\n'
-    'minsize = "16 GiB"\n',
+    'groups = ["surfos"]\n',
     encoding="utf-8",
 )
 os.chmod(sys.argv[1], 0o600)
@@ -58,6 +54,7 @@ fi
     --file os/Containerfile \
     "${build_args[@]}" \
     --tag surfos:latest \
+    --tag docker.io/library/surfos:latest \
     "$root"
 
 mkdir -p out
@@ -70,6 +67,6 @@ mkdir -p out
     --rootfs ext4 \
     --chown "$(id -u):$(id -g)" \
     --config /config.toml \
-    surfos:latest
+    docker.io/library/surfos:latest
 
 echo "image: $root/out"

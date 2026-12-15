@@ -24,7 +24,7 @@ SHOTS = [
     "wardrobe",
     "helm",
     "harbor",
-    "breakwater",
+    "breakwater-firmware",
     "tide",
     "aibot-chat",
     "aibot-team",

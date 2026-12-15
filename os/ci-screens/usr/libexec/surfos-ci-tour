@@ -250,7 +250,7 @@ PY
 shot_command wardrobe "surfos-wardrobe list"
 shot_command helm "surfos-helm locks; printf '\n'; surfos-helm show"
 shot_command harbor "surfos-harbor list"
-shot_command breakwater "surfos-breakwater scan \"\$HOME/Downloads/sample.bin\" || true; surfos-breakwater quarantine \"\$HOME/Downloads/sample.bin\" || true; printf '\n'; surfos-breakwater posture || true"
+shot_command breakwater-firmware "surfos-breakwater firmware; printf '\n'; surfos-breakwater report"
 shot_command tide "surfos-tide fetch || true"
 
 pass="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
