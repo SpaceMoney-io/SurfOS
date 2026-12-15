@@ -62,19 +62,35 @@ fi
     "$root"
 
 mkdir -p "$root/out/qcow2"
+sudo apt-get install -y -qq parted dosfstools e2fsprogs >/dev/null
 raw="$root/out/disk.raw"
 truncate -s 20G "$raw"
 loop="$(sudo losetup --find --show "$raw")"
-trap 'rm -f "$tmp" "$passfile"; sudo losetup -d "$loop" >/dev/null 2>&1 || true' EXIT
-# Install the bootc image onto a disk. The image builder's storage mount is
-# denied on this runner, and bootc writes the disk from the image itself.
+mnt=/mnt/surfos
+trap 'rm -f "$tmp" "$passfile"; sudo umount "$mnt/boot/efi" >/dev/null 2>&1 || true; sudo umount "$mnt" >/dev/null 2>&1 || true; sudo losetup -d "$loop" >/dev/null 2>&1 || true' EXIT
+# A blank loop device has no partitions, and bootc refuses that. Build the
+# disk layout here and install the image onto the mounted root.
+sudo parted -s "$loop" mklabel gpt \
+    mkpart ESP fat32 1MiB 513MiB \
+    set 1 esp on \
+    mkpart root ext4 513MiB 100%
+sudo partx -u "$loop"
+sudo mkfs.vfat -F 32 "${loop}p1"
+sudo mkfs.ext4 -F "${loop}p2"
+sudo mkdir -p "$mnt"
+sudo mount "${loop}p2" "$mnt"
+sudo mkdir -p "$mnt/boot/efi"
+sudo mount "${loop}p1" "$mnt/boot/efi"
 "${podman[@]}" run --rm --privileged --pid=host \
     --security-opt apparmor=unconfined \
     --security-opt seccomp=unconfined \
     -v /var/lib/containers:/var/lib/containers \
     -v /dev:/dev \
+    -v "$mnt:/target" \
     docker.io/library/surfos:latest \
-    bootc install to-disk --wipe --filesystem ext4 --block-setup direct --skip-fetch-check "$loop"
+    bootc install to-filesystem --wipe /target
+sudo umount "$mnt/boot/efi"
+sudo umount "$mnt"
 sudo losetup -d "$loop"
 qemu-img convert -f raw -O qcow2 "$raw" "$root/out/qcow2/disk.qcow2"
 rm -f "$raw"
