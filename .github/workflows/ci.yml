@@ -18,7 +18,9 @@ jobs:
       - name: Static policy checks
         run: python3 scripts/validate.py
       - name: Shell syntax
-        run: bash -n scripts/*.sh os/usr/libexec/surfos-firstboot os/etc/greenboot/check/required.d/01-surfos.sh
+        run: bash -n scripts/*.sh os/usr/libexec/surfos-firstboot os/usr/libexec/install-aibot.sh os/usr/bin/surfos-aibot-enroll os/etc/greenboot/check/required.d/01-surfos.sh
+      - name: Pinned AI-Bot archive
+        run: scripts/verify-aibot-lock.sh
       - name: Rust format
         run: cargo fmt --check --manifest-path components/Cargo.toml --all
       - name: Rust tests

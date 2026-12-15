@@ -1,0 +1,31 @@
+[Unit]
+Description=SurfOS local AI-Bot
+ConditionPathExists=%h/.local/share/surfos/aibot/ENROLLED
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/aibot serve --host 127.0.0.1 --port 8080
+Restart=on-failure
+RestartSec=3s
+Environment=AIBOT_HOST=127.0.0.1
+Environment=AIBOT_PORT=8080
+Environment=AIBOT_EXPOSE=0
+Environment=AIBOT_PERMISSION_MODE=confirm
+Environment=AIBOT_ALLOW_SELF_MODIFY=0
+Environment=AIBOT_DATA_DIR=%h/.local/share/surfos/aibot
+Environment=AIBOT_WORKSPACE=%h/.local/share/surfos/aibot-workspace
+Environment=AIBOT_BASE_URL=http://127.0.0.1:11434/v1
+Environment=AIBOT_CLAMSCAN_BIN=/usr/bin/clamdscan
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/surfos
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=default.target

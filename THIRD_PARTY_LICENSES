@@ -27,6 +27,8 @@ Image and security base
     BSD and GPL components as declared upstream
   restic, used by Drydock
     BSD-2-Clause
+  AI-Bot, pinned by os/usr/share/surfos/aibot.lock
+    MIT. Source: https://github.com/SpaceMoney-io/AI-Bot-workup
   Flatpak and bubblewrap
     LGPL-2.1-or-later
 

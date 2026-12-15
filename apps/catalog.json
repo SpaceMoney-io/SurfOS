@@ -414,6 +414,42 @@
       "installable": false,
       "system_bins": ["surfos-drydock"],
       "flatpak_args": []
+    },
+    {
+      "id": "org.surfos.AIBot",
+      "name": "AI-Bot",
+      "summary": "Local agent bound to this computer. One owner. Permission checks stay on.",
+      "kind": "system",
+      "branding": "native",
+      "flatpak_ref": "",
+      "upstream": "AI-Bot",
+      "default_format": "json",
+      "formats": ["json"],
+      "filesystem": [],
+      "device": [],
+      "socket": [],
+      "network": false,
+      "installable": false,
+      "system_bins": ["aibot"],
+      "flatpak_args": []
+    },
+    {
+      "id": "org.surfos.ModelFinder",
+      "name": "Model Finder",
+      "summary": "Chooses a GGUF or safetensors model that fits this machine and asks before downloading.",
+      "kind": "system",
+      "branding": "native",
+      "flatpak_ref": "",
+      "upstream": "SurfOS",
+      "default_format": "gguf",
+      "formats": ["gguf", "safetensors"],
+      "filesystem": [],
+      "device": [],
+      "socket": [],
+      "network": true,
+      "installable": false,
+      "system_bins": ["surfos-finder"],
+      "flatpak_args": []
     }
   ]
 }

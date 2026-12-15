@@ -112,6 +112,12 @@ def main() -> int:
         if required not in names:
             errors.append(f"catalog missing {required}")
 
+    lock = (ROOT / "os/usr/share/surfos/aibot.lock").read_text(encoding="utf-8")
+    if "32b3de2c84c3cd8d58a21027dfddf19b9efcc889" not in lock:
+        errors.append("AI-Bot pin is missing")
+    if "7b6e869dbfc01f4e3d026e4a1b1143fe668672a9b9849a25f1d7f406e2b50713" not in lock:
+        errors.append("AI-Bot checksum is missing")
+
     crest = ROOT / "themes/share/surfos/styles/crest/manifest.toml"
     lumen = ROOT / "themes/share/surfos/styles/lumen/manifest.toml"
     drift = ROOT / "themes/share/surfos/styles/drift/SCAFFOLD"

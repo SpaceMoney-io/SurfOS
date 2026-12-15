@@ -1,0 +1,5 @@
+# Pinned AI-Bot source. The image build refuses any other archive.
+repo = "https://github.com/SpaceMoney-io/AI-Bot-workup"
+commit = "32b3de2c84c3cd8d58a21027dfddf19b9efcc889"
+archive = "https://github.com/SpaceMoney-io/AI-Bot-workup/archive/32b3de2c84c3cd8d58a21027dfddf19b9efcc889.tar.gz"
+sha256 = "7b6e869dbfc01f4e3d026e4a1b1143fe668672a9b9849a25f1d7f406e2b50713"

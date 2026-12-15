@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AI-Bot
+Comment=Local agent on this computer. Loopback only.
+Icon=surfos-aibot
+Exec=surfos-aibot-enroll
+Terminal=true
+Categories=Utility;
+StartupNotify=true

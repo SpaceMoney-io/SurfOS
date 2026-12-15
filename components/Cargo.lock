@@ -550,6 +550,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "surfos-finder"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "surfos-harbor"
 version = "0.1.0"
 dependencies = [

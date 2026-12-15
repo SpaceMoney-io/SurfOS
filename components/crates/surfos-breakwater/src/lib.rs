@@ -49,6 +49,9 @@ pub struct Evidence {
     pub lockdown_cmdline: bool,
     pub scanner_available: bool,
     pub developer_mode: bool,
+    pub aibot_loopback: bool,
+    pub aibot_exposed: bool,
+    pub aibot_owners: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -157,6 +160,14 @@ pub fn evaluate(evidence: &Evidence) -> Posture {
         check("root_login", evidence.root_locked, "root account locked"),
         check("lockdown", evidence.lockdown_cmdline, "kernel lockdown"),
         check("scanner", evidence.scanner_available, "malware scanner"),
+        check(
+            "aibot",
+            evidence.aibot_loopback && !evidence.aibot_exposed && evidence.aibot_owners == 1,
+            format!(
+                "loopback={} exposed={} owners={}",
+                evidence.aibot_loopback, evidence.aibot_exposed, evidence.aibot_owners
+            ),
+        ),
         Check {
             id: "developer_image",
             ok: true,
@@ -459,6 +470,32 @@ pub fn new_download_names(names: &[String], seen: &mut BTreeSet<String>) -> Vec<
     fresh
 }
 
+/// The unit must listen on loopback, deny every other address, and keep exposure off.
+pub fn aibot_bind_posture(unit: &str) -> (bool, bool) {
+    let lower = unit.to_ascii_lowercase();
+    let exposed = lower.contains("0.0.0.0")
+        || lower.contains("aibot_expose=1")
+        || lower.contains("[::]")
+        || lower.contains("host=0.0.0.0");
+    let loopback = lower.contains("127.0.0.1")
+        && lower.contains("aibot_expose=0")
+        && lower.contains("ipaddressdeny=any")
+        && !exposed;
+    (loopback, exposed)
+}
+
+/// Exactly one enrolled owner is acceptable. Zero means setup is unfinished.
+pub fn single_aibot_owner(names: &[String]) -> u32 {
+    let mut unique = std::collections::BTreeSet::new();
+    for name in names {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            unique.insert(trimmed.to_string());
+        }
+    }
+    u32::try_from(unique.len()).unwrap_or(u32::MAX)
+}
+
 pub fn clam_argv(path: &Path) -> Vec<String> {
     vec![
         "clamdscan".into(),
@@ -489,7 +526,35 @@ mod tests {
             lockdown_cmdline: true,
             scanner_available: true,
             developer_mode: false,
+            aibot_loopback: true,
+            aibot_exposed: false,
+            aibot_owners: 1,
         }
+    }
+
+    #[test]
+    fn aibot_must_stay_on_loopback_with_one_owner() {
+        let unit = "\
+Environment=AIBOT_HOST=127.0.0.1\n\
+Environment=AIBOT_EXPOSE=0\n\
+IPAddressDeny=any\n\
+IPAddressAllow=localhost\n";
+        let (loopback, exposed) = aibot_bind_posture(unit);
+        assert!(loopback);
+        assert!(!exposed);
+        let (bad_loop, bad_exposed) =
+            aibot_bind_posture("Environment=AIBOT_HOST=0.0.0.0\nEnvironment=AIBOT_EXPOSE=1\n");
+        assert!(!bad_loop);
+        assert!(bad_exposed);
+        assert_eq!(single_aibot_owner(&["surfer".into()]), 1);
+        assert_eq!(single_aibot_owner(&[]), 0);
+        assert_eq!(single_aibot_owner(&["surfer".into(), "guest".into()]), 2);
+        let mut weak = healthy();
+        weak.aibot_owners = 2;
+        assert!(!evaluate(&weak).healthy);
+        weak.aibot_owners = 1;
+        weak.aibot_exposed = true;
+        assert!(!evaluate(&weak).healthy);
     }
 
     #[test]
