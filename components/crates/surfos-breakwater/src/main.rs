@@ -44,6 +44,23 @@ enum Cmd {
         dir: PathBuf,
     },
     Serve,
+    /// Read-only hardware report.
+    Hardware,
+    /// Read-only firmware report. This command never writes firmware.
+    Firmware,
+    /// Read-only device containment report.
+    Contain,
+    /// Write the Breakwater report page.
+    Report {
+        #[arg(long)]
+        write: Option<PathBuf>,
+    },
+    /// Listen on the management-port decoy. Prints nothing about the host.
+    Decoy,
+    /// Turn the decoy off. It is on unless this marker exists.
+    DecoyOff,
+    /// Turn the decoy back on.
+    DecoyOn,
 }
 
 fn main() -> ExitCode {
@@ -111,7 +128,178 @@ fn main() -> ExitCode {
         },
         Cmd::Watch { dir } => watch(&dir),
         Cmd::Serve => serve(),
+        Cmd::Hardware => print_text(&hardware_text()),
+        Cmd::Firmware => print_text(&firmware_text()),
+        Cmd::Contain => print_text(&contain_text()),
+        Cmd::Report { write } => report(&write),
+        Cmd::Decoy => match surfos_breakwater::contain::serve_decoy() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::from(1)
+            }
+        },
+        Cmd::DecoyOff => marker(true),
+        Cmd::DecoyOn => marker(false),
     }
+}
+
+fn print_text(text: &str) -> ExitCode {
+    println!("{text}");
+    ExitCode::SUCCESS
+}
+
+fn hardware_text() -> String {
+    let smart = command_stdout("smartctl", &["-H", "/dev/disk/by-path"]);
+    let kernel = command_stdout("dmesg", &["--kernel", "--level=err,warn"]);
+    let secure =
+        if Path::new("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+            .exists()
+        {
+            surfos_breakwater::hardware::Tri::Present
+        } else {
+            surfos_breakwater::hardware::Tri::Unknown
+        };
+    let tpm = if Path::new("/dev/tpmrm0").exists() {
+        surfos_breakwater::hardware::Tri::Present
+    } else {
+        surfos_breakwater::hardware::Tri::Unknown
+    };
+    let report = surfos_breakwater::hardware::report_from_parts(
+        surfos_breakwater::hardware::HardwareInputs {
+            smart: &smart,
+            thermals: &[],
+            battery_percent: None,
+            charge_full: None,
+            charge_design: None,
+            kernel: &kernel,
+            secure_boot: secure,
+            tpm,
+            memory_scheduled: Path::new("/var/lib/surfos/memory-test.requested").exists(),
+        },
+    );
+    serde_json::to_string_pretty(&report).unwrap_or_else(|_| report.honest_limit.to_string())
+}
+
+fn firmware_text() -> String {
+    let vendor =
+        fs::read_to_string("/sys/class/dmi/id/sys_vendor").unwrap_or_else(|_| "unknown".into());
+    let product =
+        fs::read_to_string("/sys/class/dmi/id/product_name").unwrap_or_else(|_| "unknown".into());
+    let hsi = command_stdout("fwupdmgr", &["security", "--json"]);
+    let attrs = surfos_breakwater::firmware::parse_hsi(&hsi);
+    let pci = command_stdout("lspci", &[]);
+    let (me, psp) = surfos_breakwater::firmware::engine_status(&pci);
+    let report = surfos_breakwater::firmware::describe(
+        vendor.trim(),
+        product.trim(),
+        &[],
+        me,
+        psp,
+        surfos_breakwater::firmware::bios_write_protect(&attrs),
+    );
+    serde_json::to_string_pretty(&report).unwrap_or_else(|_| report.honest_limit.to_string())
+}
+
+fn contain_text() -> String {
+    let snapshot = live_snapshot();
+    let report = surfos_breakwater::contain::report_from(&snapshot);
+    serde_json::to_string_pretty(&report).unwrap_or_else(|_| report.honest_limit.to_string())
+}
+
+fn live_snapshot() -> surfos_breakwater::contain::Snapshot {
+    surfos_breakwater::contain::Snapshot {
+        cmdline: fs::read_to_string("/proc/cmdline").unwrap_or_default(),
+        usbguard_rules: fs::read_to_string("/etc/usbguard/rules.conf").unwrap_or_default(),
+        bolt_config: fs::read_to_string("/var/lib/boltd/boltd.conf")
+            .or_else(|_| fs::read_to_string("/usr/lib/surfos/boltd.conf"))
+            .unwrap_or_default(),
+        pci: command_stdout("lspci", &[]),
+        iommu_groups: Vec::new(),
+        usb_devices: Vec::new(),
+        decoy_disabled: Path::new("/var/lib/surfos/decoy-disabled").exists(),
+    }
+}
+
+fn report(write: &Option<PathBuf>) -> ExitCode {
+    let kernel = command_stdout("dmesg", &["--level=err"]);
+    let hardware = surfos_breakwater::hardware::report_from_parts(
+        surfos_breakwater::hardware::HardwareInputs {
+            smart: "",
+            thermals: &[],
+            battery_percent: None,
+            charge_full: None,
+            charge_design: None,
+            kernel: &kernel,
+            secure_boot: surfos_breakwater::hardware::Tri::Unknown,
+            tpm: surfos_breakwater::hardware::Tri::Unknown,
+            memory_scheduled: Path::new("/var/lib/surfos/memory-test.requested").exists(),
+        },
+    );
+    let vendor =
+        fs::read_to_string("/sys/class/dmi/id/sys_vendor").unwrap_or_else(|_| "unknown".into());
+    let product =
+        fs::read_to_string("/sys/class/dmi/id/product_name").unwrap_or_else(|_| "unknown".into());
+    let pci = command_stdout("lspci", &[]);
+    let (me, psp) = surfos_breakwater::firmware::engine_status(&pci);
+    let hsi = surfos_breakwater::firmware::parse_hsi(&command_stdout(
+        "fwupdmgr",
+        &["security", "--json"],
+    ));
+    let firmware = surfos_breakwater::firmware::describe(
+        vendor.trim(),
+        product.trim(),
+        &[],
+        me,
+        psp,
+        surfos_breakwater::firmware::bios_write_protect(&hsi),
+    );
+    let containment = surfos_breakwater::contain::report_from(&live_snapshot());
+    let text = surfos_breakwater::report::render_text(&hardware, &firmware, &containment, &[]);
+    let html = surfos_breakwater::report::render_html(&hardware, &firmware, &containment, &[]);
+    println!("{text}");
+    if let Some(path) = write {
+        if fs::write(path, html).is_err() {
+            eprintln!("could not write the report");
+            return ExitCode::from(1);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn marker(disable: bool) -> ExitCode {
+    let path = PathBuf::from("/var/lib/surfos/decoy-disabled");
+    let result = if disable {
+        fs::create_dir_all("/var/lib/surfos").and_then(|_| fs::write(&path, "off\n"))
+    } else {
+        match fs::remove_file(&path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    };
+    match result {
+        Ok(()) => {
+            if disable {
+                println!("decoy off");
+            } else {
+                println!("decoy on");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn command_stdout(program: &str, args: &[&str]) -> String {
+    Command::new(program)
+        .args(args)
+        .output()
+        .ok()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default()
 }
 
 fn scan_cli(path: &Path) -> ExitCode {

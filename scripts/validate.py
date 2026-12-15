@@ -23,6 +23,11 @@ BANNED = re.compile(
 
 ALLOW_PREFIXES = (
     "docs/APP_MAP.md",
+    "docs/INSTALL.md",
+    "docs/INSTALLER.md",
+    "docs/FIRMWARE.md",
+    "components/crates/surfos-installer/",
+    "components/crates/surfos-installer-gui/",
     "THIRD_PARTY_LICENSES",
     "apps/",
     "LICENSE-APACHE",

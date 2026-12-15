@@ -10,6 +10,8 @@ members = [
     "crates/surfos-drydock",
     "crates/surfos-jot",
     "crates/surfos-finder",
+    "crates/surfos-installer",
+    "crates/surfos-installer-gui",
 ]
 
 [workspace.package]

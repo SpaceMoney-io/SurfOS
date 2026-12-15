@@ -43,6 +43,8 @@ RUN dnf -y install \
         greenboot \
         greenboot-default-health-checks \
         fwupd \
+        smartmontools \
+        bolt \
         udisks2 \
         audit \
         policycoreutils \
@@ -66,7 +68,7 @@ RUN dnf -y install \
 COPY components /tmp/surfos/components
 RUN mkdir -p /tmp/cargo-home \
     && CARGO_HOME=/tmp/cargo-home cargo build --release --locked --manifest-path /tmp/surfos/components/Cargo.toml \
-    && for bin in surfos-wardrobe surfos-helm surfos-harbor surfos-breakwater surfos-tide surfos-drydock surfos-jot surfos-finder; do \
+    && for bin in surfos-wardrobe surfos-helm surfos-harbor surfos-breakwater surfos-tide surfos-drydock surfos-jot surfos-finder surfos-installer; do \
          install -D -m 0755 "/tmp/surfos/components/target/release/${bin}" "/usr/bin/${bin}"; \
        done \
     && rm -rf /tmp/surfos /tmp/cargo-home
@@ -91,14 +93,14 @@ RUN printf '1\n' > /usr/share/surfos/telemetry-disabled \
     && passwd -l root \
     && usermod -s /usr/sbin/nologin root \
     && (dnf -y remove sudo || true) \
-    && chmod 0755 /usr/libexec/surfos-firstboot /usr/libexec/install-aibot.sh /usr/bin/surfos-aibot-enroll /etc/greenboot/check/required.d/01-surfos.sh \
+    && chmod 0755 /usr/libexec/surfos-firstboot /usr/libexec/install-aibot.sh /usr/bin/surfos-aibot-enroll /usr/bin/surfos-aibot-open /usr/bin/surfos-flagon /etc/greenboot/check/required.d/01-surfos.sh \
     && mkdir -p /etc/systemd/system/multi-user.target.wants \
                 /etc/systemd/system/graphical.target.wants \
                 /etc/systemd/system/timers.target.wants \
     && ln -sfn /usr/lib/systemd/system/graphical.target /etc/systemd/system/default.target \
     && ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/display-manager.service \
     && ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/graphical.target.wants/sddm.service \
-    && for unit in nftables.service usbguard.service surfos-breakwater.service surfos-firstboot.service auditd.service chronyd.service; do \
+    && for unit in nftables.service usbguard.service surfos-breakwater.service surfos-firstboot.service surfos-decoy.service auditd.service chronyd.service; do \
          ln -sfn "/usr/lib/systemd/system/${unit}" "/etc/systemd/system/multi-user.target.wants/${unit}"; \
        done \
     && ln -sfn /usr/lib/systemd/system/surfos-tide.timer /etc/systemd/system/timers.target.wants/surfos-tide.timer \
