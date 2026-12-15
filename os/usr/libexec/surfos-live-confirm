@@ -239,11 +239,18 @@ apply_install() {
         exit 1
     fi
 
+    if [[ -z "${SURFOS_SYS_BLOCK:-}" && -c /dev/ttyS0 ]]; then
+        exec 2>>/dev/ttyS0
+    fi
+    trap 'code=$?; say "SURFOS-INSTALL-FAIL ${code}"; exit "$code"' ERR
+
     say "Erasing ${target} and installing SurfOS."
-    parted -s "$disk" mklabel gpt \
-        mkpart ESP fat32 1MiB 513MiB \
-        set 1 esp on \
-        mkpart root 513MiB 100%
+    sfdisk --wipe always --wipe-partitions always "$disk" <<EOF
+label: gpt
+size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP
+type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=root
+EOF
+    blockdev --rereadpt "$disk" || true
     udevadm settle || true
     esp=""
     for _try in 1 2 3 4 5 6 7 8 9 10; do
@@ -262,6 +269,7 @@ apply_install() {
     done
     [[ -n "$esp" ]] || { say "Partitions did not appear."; exit 1; }
 
+    say "Formatting the encrypted disk."
     printf '%s' "$passphrase" | cryptsetup luksFormat --type luks2 --batch-mode \
         --pbkdf argon2id --pbkdf-memory 131072 --key-file - "$rootp"
     printf '%s' "$passphrase" | cryptsetup open --key-file - "$rootp" surfos-root
@@ -272,6 +280,7 @@ apply_install() {
     mkdir -p /mnt/sysroot/boot/efi
     mount "$esp" /mnt/sysroot/boot/efi
 
+    say "Copying SurfOS onto the encrypted disk."
     src=/run/rootfsbase
     if [[ ! -d "$src/usr" ]]; then
         src=/

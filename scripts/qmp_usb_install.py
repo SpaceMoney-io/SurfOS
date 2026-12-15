@@ -258,9 +258,13 @@ def main() -> None:
             return
         deadline = time.time() + args.install_seconds
         while time.time() < deadline:
-            if b"SURFOS-INSTALL-OK" in serial.read_bytes():
+            text = serial.read_bytes()
+            if b"SURFOS-INSTALL-OK" in text:
                 shot(client, args.work, args.shots, f"{args.name}-installed")
                 break
+            if b"SURFOS-INSTALL-FAIL" in text:
+                tail = text[-4000:].decode("utf-8", "replace")
+                raise SystemExit(f"installer failed\n{tail}")
             time.sleep(5)
         else:
             tail = serial.read_bytes()[-4000:].decode("utf-8", "replace")

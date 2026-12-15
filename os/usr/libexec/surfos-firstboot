@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-if [[ -f /usr/lib/surfos/ci-unattended ]]; then
+if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdline 2>/dev/null; then
     printf 'SURFOS-BOOT-OK\n' > /dev/ttyS0 || true
 fi
 
