@@ -58,15 +58,31 @@ fi
     "$root"
 
 mkdir -p out
-# The builder bind-mounts container storage into its build root. A private
-# mount on the host makes that bind fail with EPERM, so share every mount.
+# The builder bind-mounts container storage. An overlay store cannot be
+# remounted on this runner, so hand it a vfs copy of the finished image.
+archive="$(mktemp /tmp/surfos-oci.XXXXXX)"
+vfs=/var/lib/containers/vfs
+storage_conf="$(mktemp)"
+trap 'rm -f "$tmp" "$archive" "$storage_conf"' EXIT
+"${podman[@]}" save --format oci-archive -o "$archive" docker.io/library/surfos:latest
+sudo rm -rf /var/lib/containers/storage
+sudo mkdir -p "$vfs"
+sudo podman --root "$vfs" --storage-driver vfs load -i "$archive"
+rm -f "$archive"
+cat >"$storage_conf" <<'EOF'
+[storage]
+driver = "vfs"
+graphroot = "/var/lib/containers/storage"
+runroot = "/run/containers/storage"
+EOF
 while read -r target; do
     sudo mount --make-rshared "$target" || true
 done < <(findmnt -rn -o TARGET)
 "${podman[@]}" run --rm --privileged \
     -v "$root/out:/output" \
     -v "$tmp:/config.toml:ro" \
-    -v /var/lib/containers/storage:/var/lib/containers/storage \
+    -v "$vfs:/var/lib/containers/storage" \
+    -v "$storage_conf:/etc/containers/storage.conf:ro" \
     quay.io/centos-bootc/bootc-image-builder:latest \
     --type qcow2 \
     --rootfs ext4 \
