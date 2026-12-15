@@ -21,6 +21,12 @@ test -n "$src"
 if ! command -v cbindgen >/dev/null 2>&1; then
     cargo install cbindgen
 fi
+if [[ -z "${LIBCLANG_PATH:-}" ]]; then
+    libclang="$(find /usr/lib /usr/lib64 -name 'libclang.so*' -print -quit 2>/dev/null || true)"
+    if [[ -n "$libclang" ]]; then
+        export LIBCLANG_PATH="$(dirname "$libclang")"
+    fi
+fi
 export MOZCONFIG="$src/surfos.mozconfig"
 cd "$src"
 if [[ ! -x ./mach ]]; then
