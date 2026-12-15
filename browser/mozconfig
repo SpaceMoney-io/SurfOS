@@ -14,8 +14,8 @@ ac_add_options --with-distribution-id=org.surfos.browser
 ac_add_options --allow-addon-sideload
 ac_add_options --with-unsigned-addon-scopes=app,system
 
-export MOZ_TELEMETRY_REPORTING=0
-export MOZ_REQUIRE_SIGNING=0
-
+# Telemetry reporting stays off because official branding is not enabled.
+# That switch takes no value, so it is not assigned in this file.
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-surfos
+mk_add_options MOZ_MAKE_FLAGS="-j2"
 mk_add_options AUTOCLOBBER=1

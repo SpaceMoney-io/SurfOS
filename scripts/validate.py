@@ -182,8 +182,10 @@ def main() -> int:
     mozconfig = (ROOT / "browser/mozconfig").read_text(encoding="utf-8")
     if "--enable-official-branding" in mozconfig or "browser/branding/official" in mozconfig:
         errors.append("official branding is enabled")
-    if "--disable-updater" not in mozconfig or "MOZ_TELEMETRY_REPORTING=0" not in mozconfig:
-        errors.append("browser mozconfig does not disable updater and telemetry")
+    if "--disable-updater" not in mozconfig or "--disable-crashreporter" not in mozconfig:
+        errors.append("browser mozconfig does not disable updater and crash reports")
+    if "MOZ_TELEMETRY_REPORTING=" in mozconfig:
+        errors.append("telemetry switch must not be assigned in mozconfig")
     night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
     if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
         errors.append("Nightwave browser theme is incomplete")

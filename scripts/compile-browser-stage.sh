@@ -24,8 +24,6 @@ if [[ ! -x ./mach ]]; then
     echo "mach is missing from the ESR tree" >&2
     exit 1
 fi
-./mach bootstrap --application-choice=browser --no-interactive || true
-
 obj="$src/obj-surfos/dist/bin"
 produced=0
 for stage in 1 2 3 4 5 6; do

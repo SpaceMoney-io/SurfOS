@@ -3,4 +3,4 @@
 ac_add_options --with-app-name=surfos-browser
 ac_add_options --with-branding=browser/branding/surfos
 ac_add_options --disable-updater
-export MOZ_TELEMETRY_REPORTING=0
+ac_add_options --disable-crashreporter

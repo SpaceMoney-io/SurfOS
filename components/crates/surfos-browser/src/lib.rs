@@ -932,11 +932,13 @@ pub fn branding_is_independent(brand_ftl: &str, mozconfig: &str) -> Result<(), &
         "--with-app-name=surfos-browser",
         "--disable-crashreporter",
         "--disable-updater",
-        "MOZ_TELEMETRY_REPORTING=0",
     ] {
         if !mozconfig.contains(flag) {
             return Err("mozconfig");
         }
+    }
+    if mozconfig.contains("MOZ_TELEMETRY_REPORTING=") {
+        return Err("mozconfig");
     }
     Ok(())
 }
