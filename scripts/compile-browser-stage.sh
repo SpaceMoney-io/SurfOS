@@ -18,6 +18,9 @@ mkdir -p "$SCCACHE_DIR"
 "$root/scripts/build-browser.sh"
 src="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
 test -n "$src"
+if ! command -v cbindgen >/dev/null 2>&1; then
+    cargo install cbindgen
+fi
 export MOZCONFIG="$src/surfos.mozconfig"
 cd "$src"
 if [[ ! -x ./mach ]]; then

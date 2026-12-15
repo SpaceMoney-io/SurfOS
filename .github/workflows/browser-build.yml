@@ -49,6 +49,7 @@ jobs:
           # shellcheck disable=SC1090
           source "$HOME/.cargo/env"
           rustup component add rustfmt
+          cargo install cbindgen
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Compile, hash, and sign
