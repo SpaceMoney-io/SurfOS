@@ -58,9 +58,11 @@ fi
     "$root"
 
 mkdir -p out
-# The builder remounts container storage inside its own root. A private host
-# mount makes that remount fail with EPERM.
-sudo mount --make-rshared /
+# The builder bind-mounts container storage into its build root. A private
+# mount on the host makes that bind fail with EPERM, so share every mount.
+while read -r target; do
+    sudo mount --make-rshared "$target" || true
+done < <(findmnt -rn -o TARGET)
 "${podman[@]}" run --rm --privileged \
     -v "$root/out:/output" \
     -v "$tmp:/config.toml:ro" \
