@@ -189,7 +189,9 @@ def qemu_command(accel: str, qcow: Path, work: Path) -> list[str]:
         "-display",
         "none",
         "-vga",
-        "std",
+        "none",
+        "-device",
+        "virtio-vga",
         "-qmp",
         f"unix:{work / 'qmp.sock'},server=on,wait=off",
         "-serial",
@@ -292,17 +294,22 @@ def main() -> None:
                 time.sleep(1.5)
                 ppm = logs / f"{name}.ppm"
                 png = shots / f"{name}.png"
-                last_error = "blank"
-                for _ in range(4):
-                    try:
-                        capture(ppm, png, client)
-                        last_error = ""
-                        break
-                    except SystemExit as exc:
-                        last_error = str(exc)
-                        time.sleep(3)
-                if last_error:
-                    raise SystemExit(last_error)
+                guest_png = share / f"{name}.png"
+                if guest_png.is_file() and guest_png.stat().st_size > 1000:
+                    png.write_bytes(guest_png.read_bytes())
+                    print(f"captured {png.name} from the guest", flush=True)
+                else:
+                    last_error = "blank"
+                    for _ in range(4):
+                        try:
+                            capture(ppm, png, client)
+                            last_error = ""
+                            break
+                        except SystemExit as exc:
+                            last_error = str(exc)
+                            time.sleep(3)
+                    if last_error:
+                        raise SystemExit(last_error)
                 (share / f"acked-{name}").write_text("1\n", encoding="utf-8")
                 pending.remove(name)
                 seen.discard(name)

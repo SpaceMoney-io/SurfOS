@@ -47,6 +47,9 @@ ask_key() {
 
 signal_shot() {
     local name="$1"
+    if command -v spectacle >/dev/null 2>&1 && [[ -d /mnt/ci && -w /mnt/ci ]]; then
+        spectacle -b -n -o "/mnt/ci/${name}.png" >>/tmp/surfos-ci-tour.log 2>&1 || log "spectacle failed for $name"
+    fi
     log "ready $name"
     share_log
     printf 'READY %s\n' "$name" >/dev/ttyS0 2>/dev/null || true

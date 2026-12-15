@@ -110,7 +110,7 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
        done \
     && ln -sfn /usr/lib/systemd/system/surfos-tide.timer /etc/systemd/system/timers.target.wants/surfos-tide.timer \
     && if [ "$SURFOS_CI_SCREENS" = "1" ]; then \
-         dnf -y install qutebrowser qt6-qttools && dnf -y clean all; \
+         dnf -y install qutebrowser qt6-qttools spectacle && dnf -y clean all; \
          cp -a /tmp/ci-screens/etc/. /etc/; \
          cp -a /tmp/ci-screens/usr/. /usr/; \
          rm -f /usr/share/surfos/require-secure-boot; \
