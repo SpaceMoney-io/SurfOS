@@ -205,6 +205,13 @@ fn edit(file: &'static str, group: &'static str, key: &'static str, value: &str)
     }
 }
 
+pub fn browser_style_marker(id: &str) -> Result<String, StyleError> {
+    if !surfos_common::known_style(id) || id.contains('/') || id.contains("..") {
+        return Err(StyleError::Unknown);
+    }
+    Ok(format!("{id}\n"))
+}
+
 pub fn wallpaper_uri(style: &StyleManifest) -> Result<String, StyleError> {
     if style.wallpaper.contains("..") || style.wallpaper.contains('\n') {
         return Err(StyleError::Invalid("wallpaper".into()));
@@ -459,5 +466,12 @@ mod tests {
         let next = set_wallpaper_line("Image=file:///tmp/old\n", uri);
         assert_eq!(next, format!("Image={uri}\n"));
         assert!(!uri.contains('\n'));
+    }
+
+    #[test]
+    fn browser_style_marker_is_the_style_id() {
+        assert_eq!(browser_style_marker("nightwave").unwrap(), "nightwave\n");
+        assert!(browser_style_marker("../crest").is_err());
+        assert!(browser_style_marker("luna").is_err());
     }
 }

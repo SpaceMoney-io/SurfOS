@@ -31,6 +31,14 @@ ALLOW_PREFIXES = (
     "components/crates/surfos-installer-gui/",
     "THIRD_PARTY_LICENSES",
     "apps/",
+    "browser/",
+    "docs/BROWSER.md",
+    "components/crates/surfos-browser/",
+    "scripts/build-browser.sh",
+    "scripts/check-esr-update.sh",
+    "scripts/fetch-ublock.sh",
+    ".github/workflows/browser-build.yml",
+    ".github/workflows/esr-watch.yml",
     "LICENSE-APACHE",
     "LICENSE-GPL",
 )
@@ -114,7 +122,16 @@ def main() -> int:
     if catalog.get("version") != 1 or len(catalog.get("apps", [])) < 20:
         errors.append("catalog is incomplete")
     names = {app["name"] for app in catalog["apps"]}
-    for required in ("Quill", "Abacus", "Deck", "Marlin", "Gull", "Breakwater", "Harbor", "Helm"):
+    for required in (
+        "Quill",
+        "Abacus",
+        "Deck",
+        "SurfOS Browser",
+        "Gull",
+        "Breakwater",
+        "Harbor",
+        "Helm",
+    ):
         if required not in names:
             errors.append(f"catalog missing {required}")
 
@@ -146,6 +163,28 @@ def main() -> int:
         errors.append("CI install marker must default off")
     if 'if [ "$SURFOS_CI_INSTALL" = "1" ]' not in container:
         errors.append("CI install marker must be conditional")
+    lock = (ROOT / "browser/ESR.lock").read_text(encoding="utf-8")
+    if "153.9.0esr" not in lock:
+        errors.append("browser ESR pin is missing")
+    if "ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd56" not in lock:
+        errors.append("browser source checksum is missing")
+    if "5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a" not in lock:
+        errors.append("content blocker checksum is missing")
+    brand = (ROOT / "browser/overlay/browser/branding/surfos/locales/en-US/brand.ftl").read_text(
+        encoding="utf-8"
+    )
+    if "-brand-product-name = SurfOS Browser" not in brand:
+        errors.append("browser product name is missing")
+    if "-brand-product-name = Firefox" in brand or "-vendor-short-name = Mozilla" in brand:
+        errors.append("browser branding still uses an upstream trademark as its name")
+    mozconfig = (ROOT / "browser/mozconfig").read_text(encoding="utf-8")
+    if "--enable-official-branding" in mozconfig or "browser/branding/official" in mozconfig:
+        errors.append("official branding is enabled")
+    if "--disable-updater" not in mozconfig or "MOZ_TELEMETRY_REPORTING=0" not in mozconfig:
+        errors.append("browser mozconfig does not disable updater and telemetry")
+    night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
+    if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
+        errors.append("Nightwave browser theme is incomplete")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)

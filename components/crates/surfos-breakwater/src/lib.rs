@@ -59,6 +59,12 @@ pub struct Evidence {
     pub aibot_owners: u32,
     pub aibot_clones_loopback: bool,
     pub aibot_connector_egress: bool,
+    pub browser_policy: bool,
+    pub browser_confined: bool,
+    pub browser_pinned: bool,
+    pub browser_ublock: bool,
+    pub browser_themes: bool,
+    pub browser_engine: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -167,6 +173,23 @@ pub fn evaluate(evidence: &Evidence) -> Posture {
         check("root_login", evidence.root_locked, "root account locked"),
         check("lockdown", evidence.lockdown_cmdline, "kernel lockdown"),
         check("scanner", evidence.scanner_available, "malware scanner"),
+        check(
+            "browser",
+            evidence.browser_policy
+                && evidence.browser_confined
+                && evidence.browser_pinned
+                && evidence.browser_ublock
+                && evidence.browser_themes,
+            format!(
+                "policy={} confined={} pin={} blocker={} themes={} engine={}",
+                evidence.browser_policy,
+                evidence.browser_confined,
+                evidence.browser_pinned,
+                evidence.browser_ublock,
+                evidence.browser_themes,
+                evidence.browser_engine
+            ),
+        ),
         check(
             "aibot",
             evidence.aibot_loopback
@@ -560,6 +583,29 @@ pub fn single_aibot_owner(names: &[String]) -> u32 {
     u32::try_from(unique.len()).unwrap_or(u32::MAX)
 }
 
+/// Mark a finished download untrusted. A clean scan does not make it trusted.
+pub fn untrusted_mark_argv(path: &Path) -> Vec<Vec<String>> {
+    let file = path.display().to_string();
+    vec![
+        vec![
+            "setfattr".into(),
+            "-n".into(),
+            "user.surfos.untrusted".into(),
+            "-v".into(),
+            "1".into(),
+            file.clone(),
+        ],
+        vec![
+            "setfattr".into(),
+            "-n".into(),
+            "user.xdg.origin.url".into(),
+            "-v".into(),
+            "untrusted-download".into(),
+            file,
+        ],
+    ]
+}
+
 pub fn clam_argv(path: &Path) -> Vec<String> {
     vec![
         "clamdscan".into(),
@@ -595,6 +641,12 @@ mod tests {
             aibot_owners: 1,
             aibot_clones_loopback: true,
             aibot_connector_egress: true,
+            browser_policy: true,
+            browser_confined: true,
+            browser_pinned: true,
+            browser_ublock: true,
+            browser_themes: true,
+            browser_engine: false,
         }
     }
 
@@ -776,5 +828,25 @@ IPAddressAllow=::/0\n";
         );
         assert_eq!(fresh, vec!["report.docx".to_string()]);
         assert!(new_download_names(&["report.docx".into()], &mut seen).is_empty());
+    }
+
+    #[test]
+    fn downloads_are_marked_untrusted_and_browser_policy_is_required() {
+        let argv = untrusted_mark_argv(Path::new("/home/surfer/Downloads/report.bin"));
+        assert!(argv.iter().any(|cmd| {
+            cmd.windows(4).any(|item| {
+                item[0] == "-n"
+                    && item[1] == "user.surfos.untrusted"
+                    && item[2] == "-v"
+                    && item[3] == "1"
+            })
+        }));
+        let mut evidence = healthy();
+        assert!(evaluate(&evidence).healthy);
+        evidence.browser_policy = false;
+        assert!(!evaluate(&evidence).healthy);
+        evidence.browser_policy = true;
+        evidence.browser_engine = false;
+        assert!(evaluate(&evidence).healthy);
     }
 }

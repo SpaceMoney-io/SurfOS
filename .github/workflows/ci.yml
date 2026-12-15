@@ -35,6 +35,21 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --manifest-path components/Cargo.toml --workspace --all-targets -- -D warnings
 
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack tools
+        run: sudo apt-get update && sudo apt-get install -y xz-utils patch
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/surfos-esr
+          key: esr-${{ hashFiles('browser/ESR.lock') }}
+      - name: ESR pin matches upstream
+        run: scripts/check-esr-update.sh
+      - name: Overlay applies onto the pinned source
+        run: scripts/build-browser.sh --check
+
   image:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

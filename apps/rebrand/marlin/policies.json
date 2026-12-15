@@ -1,27 +1,145 @@
 {
   "policies": {
+    "DisableAppUpdate": true,
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableFormHistory": true,
+    "DisableFeedbackCommands": true,
+    "DontCheckDefaultBrowser": true,
+    "PasswordManagerEnabled": false,
+    "OfferToSaveLogins": false,
+    "SearchSuggestEnabled": false,
+    "NetworkPrediction": false,
+    "NoDefaultBookmarks": true,
+    "DisplayBookmarksToolbar": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "HTTPSOnlyMode": "force_enabled",
+    "DNSOverHTTPS": {
+      "Enabled": true,
+      "ProviderURL": "https://dns.quad9.net/dns-query",
+      "Locked": false,
+      "Fallback": true
+    },
     "EnableTrackingProtection": {
       "Value": true,
       "Locked": true,
       "Cryptomining": true,
       "Fingerprinting": true,
-      "EmailTracking": true
+      "EmailTracking": true,
+      "Category": "strict"
     },
-    "HTTPSOnlyMode": "force_enabled",
-    "DisablePocket": true,
-    "DisableFormHistory": true,
-    "PasswordManagerEnabled": false,
-    "OfferToSaveLogins": false,
-    "SearchSuggestEnabled": false,
-    "NetworkPrediction": false,
-    "CaptivePortal": false,
-    "NoDefaultBookmarks": true,
+    "Cookies": {
+      "Behavior": "reject-foreign",
+      "BehaviorPrivateBrowsing": "reject",
+      "Locked": true
+    },
     "SanitizeOnShutdown": {
       "Cache": true,
-      "Cookies": false,
-      "FormData": true
+      "Cookies": true,
+      "FormData": true,
+      "History": false,
+      "Sessions": false,
+      "SiteSettings": false,
+      "OfflineApps": true,
+      "Locked": false
+    },
+    "FirefoxHome": {
+      "Search": true,
+      "TopSites": false,
+      "SponsoredTopSites": false,
+      "Highlights": false,
+      "Pocket": false,
+      "SponsoredPocket": false,
+      "Snippets": false,
+      "Locked": true
+    },
+    "FirefoxSuggest": {
+      "WebSuggestions": false,
+      "SponsoredSuggestions": false,
+      "ImproveSuggest": false,
+      "Locked": true
+    },
+    "UserMessaging": {
+      "WhatsNew": false,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false,
+      "Locked": true
+    },
+    "DisableSecurityBypass": {
+      "InvalidCertificate": true,
+      "SafeBrowsing": true
+    },
+    "ExtensionSettings": {
+      "uBlock0@raymondhill.net": {
+        "installation_mode": "force_installed",
+        "install_url": "file:///usr/lib/surfos/browser/extensions/uBlock0@raymondhill.net.xpi",
+        "default_area": "navbar"
+      }
+    },
+    "Bookmarks": [
+      {
+        "Title": "Password vault",
+        "URL": "http://127.0.0.1:8080/",
+        "Placement": "toolbar",
+        "Folder": "SurfOS"
+      }
+    ],
+    "Preferences": {
+      "browser.safebrowsing.malware.enabled": {"Value": true, "Status": "locked"},
+      "browser.safebrowsing.phishing.enabled": {"Value": true, "Status": "locked"},
+      "browser.safebrowsing.downloads.enabled": {"Value": true, "Status": "locked"},
+      "privacy.fingerprintingProtection": {"Value": true, "Status": "locked"},
+      "privacy.fingerprintingProtection.pbmode": {"Value": true, "Status": "locked"},
+      "privacy.resistFingerprinting": {"Value": false, "Status": "user"},
+      "privacy.trackingprotection.fingerprinting.enabled": {"Value": true, "Status": "locked"},
+      "browser.contentblocking.category": {"Value": "strict", "Status": "locked"},
+      "media.peerconnection.ice.default_address_only": {"Value": true, "Status": "locked"},
+      "media.peerconnection.ice.no_host": {"Value": true, "Status": "locked"},
+      "media.peerconnection.enabled": {"Value": true, "Status": "locked"},
+      "security.sandbox.content.level": {"Value": 4, "Status": "locked"},
+      "fission.autostart": {"Value": true, "Status": "locked"},
+      "network.cookie.cookieBehavior": {"Value": 1, "Status": "locked"},
+      "privacy.sanitize.sanitizeOnShutdown": {"Value": true, "Status": "default"},
+      "privacy.clearOnShutdown.cookies": {"Value": true, "Status": "default"},
+      "privacy.clearOnShutdown_v2.cookiesAndStorage": {"Value": true, "Status": "default"},
+      "network.cookie.lifetimePolicy": {"Value": 2, "Status": "default"},
+      "signon.rememberSignons": {"Value": false, "Status": "locked"},
+      "signon.autofillForms": {"Value": false, "Status": "locked"},
+      "extensions.formautofill.creditCards.enabled": {"Value": false, "Status": "locked"},
+      "extensions.pocket.enabled": {"Value": false, "Status": "locked"},
+      "browser.newtabpage.activity-stream.showSponsored": {"Value": false, "Status": "locked"},
+      "browser.newtabpage.activity-stream.showSponsoredTopSites": {"Value": false, "Status": "locked"},
+      "browser.newtabpage.activity-stream.feeds.section.topstories": {"Value": false, "Status": "locked"},
+      "browser.urlbar.suggest.quicksuggest.sponsored": {"Value": false, "Status": "locked"},
+      "datareporting.healthreport.uploadEnabled": {"Value": false, "Status": "locked"},
+      "datareporting.policy.dataSubmissionEnabled": {"Value": false, "Status": "locked"},
+      "toolkit.telemetry.enabled": {"Value": false, "Status": "locked"},
+      "toolkit.telemetry.unified": {"Value": false, "Status": "locked"},
+      "toolkit.telemetry.archive.enabled": {"Value": false, "Status": "locked"},
+      "app.shield.optoutstudies.enabled": {"Value": false, "Status": "locked"},
+      "app.normandy.enabled": {"Value": false, "Status": "locked"},
+      "browser.discovery.enabled": {"Value": false, "Status": "locked"},
+      "browser.uitour.enabled": {"Value": false, "Status": "locked"},
+      "app.update.enabled": {"Value": false, "Status": "locked"},
+      "dom.security.https_only_mode": {"Value": true, "Status": "locked"},
+      "dom.security.https_only_mode_pbm": {"Value": true, "Status": "locked"},
+      "privacy.query_stripping.enabled": {"Value": true, "Status": "default"},
+      "privacy.query_stripping.enabled.pbmode": {"Value": true, "Status": "default"},
+      "network.http.referer.XOriginTrimmingPolicy": {"Value": 2, "Status": "default"},
+      "network.prefetch-next": {"Value": false, "Status": "locked"},
+      "network.dns.disablePrefetch": {"Value": true, "Status": "locked"},
+      "beacon.enabled": {"Value": false, "Status": "default"},
+      "browser.send_pings": {"Value": false, "Status": "locked"},
+      "geo.enabled": {"Value": false, "Status": "default"},
+      "toolkit.legacyUserProfileCustomizations.stylesheets": {"Value": true, "Status": "locked"},
+      "privacy.partition.network_state": {"Value": true, "Status": "locked"},
+      "browser.sessionstore.privacy_level": {"Value": 2, "Status": "locked"},
+      "xpinstall.signatures.required": {"Value": true, "Status": "locked"}
     }
   }
 }

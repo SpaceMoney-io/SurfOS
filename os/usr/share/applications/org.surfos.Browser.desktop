@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=SurfOS Browser
+Comment=Browse the web. Protections stay on.
+Icon=surfos-browser
+Exec=surfos-browser %U
+Terminal=false
+Categories=Network;
+StartupNotify=true
+MimeType=text/html;application/pdf;
+Actions=disposable;
+
+[Desktop Action disposable]
+Name=Disposable window
+Exec=surfos-browser --disposable

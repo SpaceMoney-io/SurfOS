@@ -9,7 +9,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use surfos_style::{
-    apply_edits, config_edits, list_styles, load_style, set_wallpaper_line, wallpaper_uri,
+    apply_edits, browser_style_marker, config_edits, list_styles, load_style, set_wallpaper_line,
+    wallpaper_uri,
 };
 
 #[derive(Parser)]
@@ -94,6 +95,17 @@ fn main() -> ExitCode {
             let original = fs::read_to_string(&panel).unwrap_or_default();
             if let Err(err) = fs::write(&panel, set_wallpaper_line(&original, &uri)) {
                 eprintln!("could not write wallpaper: {err}");
+                return ExitCode::from(1);
+            }
+            let marker = match browser_style_marker(&style.id) {
+                Ok(marker) => marker,
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::from(1);
+                }
+            };
+            if let Err(err) = fs::write(config.join("surfos-browser-style"), marker) {
+                eprintln!("could not write browser style: {err}");
                 return ExitCode::from(1);
             }
             println!("applied {}", style.display_name);

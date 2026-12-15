@@ -245,7 +245,10 @@ pub fn find_app<'a>(catalog: &'a Catalog, id: &str) -> Result<&'a App, HarborErr
         .apps
         .iter()
         .find(|app| {
-            app.id == id || app.id.ends_with(&format!(".{id}")) || app.name.eq_ignore_ascii_case(id)
+            app.id == id
+                || app.id.ends_with(&format!(".{id}"))
+                || app.name.eq_ignore_ascii_case(id)
+                || app.system_bins.iter().any(|bin| bin == id)
         })
         .ok_or_else(|| HarborError::Missing(id.to_string()))
 }
@@ -293,7 +296,7 @@ mod tests {
         let catalog = load_catalog(&bytes).unwrap();
         assert!(catalog.apps.len() >= 20);
         assert!(catalog.apps.iter().any(|app| app.name == "Quill"));
-        assert!(catalog.apps.iter().any(|app| app.name == "Marlin"));
+        assert!(catalog.apps.iter().any(|app| app.name == "SurfOS Browser"));
         for app in &catalog.apps {
             assert!(!app.filesystem.iter().any(|f| f == "host" || f == "home"));
         }
@@ -333,17 +336,22 @@ mod tests {
     fn rebuild_apps_do_not_fall_back_to_upstream() {
         let bytes = fs::read(repo_catalog()).unwrap();
         let catalog = load_catalog(&bytes).unwrap();
-        let marlin = find_app(&catalog, "Marlin").unwrap();
+        let browser = find_app(&catalog, "surfos-browser").unwrap();
         let bins = BTreeSet::new();
         assert!(matches!(
-            plan_launch(marlin, &bins, false, &[]),
+            plan_launch(browser, &bins, false, &[]),
             Err(HarborError::Rebuild(_))
         ));
         let mut present = BTreeSet::new();
-        present.insert("marlin".into());
-        let argv =
-            plan_launch(marlin, &present, false, &["https://example.invalid".into()]).unwrap();
-        assert_eq!(argv[0], "marlin");
+        present.insert("surfos-browser".into());
+        let argv = plan_launch(
+            browser,
+            &present,
+            false,
+            &["https://example.invalid".into()],
+        )
+        .unwrap();
+        assert_eq!(argv[0], "surfos-browser");
         assert!(!argv.iter().any(|arg| arg.contains("flatpak")));
     }
 

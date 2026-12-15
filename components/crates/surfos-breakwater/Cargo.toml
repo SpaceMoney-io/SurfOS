@@ -10,6 +10,7 @@ description = "SurfOS security posture, scanning, and quarantine"
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+surfos-browser = { path = "../surfos-browser" }
 surfos-common = { path = "../surfos-common" }
 thiserror.workspace = true
 

@@ -1,0 +1,22 @@
+{
+  "manifest_version": 2,
+  "name": "SurfOS Browser",
+  "version": "1.0.0",
+  "description": "Protection dashboard and optional local AI-Bot sidebar.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "surfos@surfos.local"
+    }
+  },
+  "permissions": ["storage", "http://127.0.0.1:8080/*"],
+  "browser_action": {
+    "default_title": "Protection",
+    "default_popup": "dashboard.html"
+  },
+  "sidebar_action": {
+    "default_title": "AI-Bot",
+    "default_panel": "sidebar.html",
+    "open_at_install": false
+  },
+  "content_security_policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src http://127.0.0.1:8080; connect-src 'none'; object-src 'none'"
+}

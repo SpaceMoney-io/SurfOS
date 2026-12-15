@@ -1,0 +1,30 @@
+name: browser-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      compile:
+        description: Compile Gecko. This is large and is off unless you set it.
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/surfos-esr
+          key: esr-${{ hashFiles('browser/ESR.lock') }}
+      - name: Apply the overlay
+        run: scripts/build-browser.sh --check
+      - name: Compile only when requested
+        if: inputs.compile
+        run: |
+          set -euo pipefail
+          echo "A full Gecko compile needs more disk and memory than a default runner reliably has."
+          sudo apt-get update
+          sudo apt-get install -y python3 curl xz-utils patch clang rustc cbindgen nodejs m4
+          SURFOS_BROWSER_COMPILE=1 SURFOS_BROWSER_KEEP=1 scripts/build-browser.sh

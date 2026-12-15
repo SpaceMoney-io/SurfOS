@@ -1,0 +1,19 @@
+[package]
+name = "surfos-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SurfOS Browser launcher, policy checks, and confinement plan"
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bin]]
+name = "surfos-browser"
+path = "src/main.rs"

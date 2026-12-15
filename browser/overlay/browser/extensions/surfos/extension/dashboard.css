@@ -1,0 +1,7 @@
+html, body { margin: 0; background: #0e4e56; color: #f6f0e2; font: 15px/1.45 sans-serif; }
+main { padding: 16px 18px 24px; max-width: 42rem; }
+h1 { font-size: 1.35rem; margin: 0 0 8px; }
+.limit { background: #1c2428; color: #f6f0e2; padding: 10px 12px; border-left: 4px solid #d4784e; }
+ul { padding-left: 1.1rem; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.swatch { width: 7.2rem; min-height: 3.2rem; padding: 6px; font-size: 12px; }

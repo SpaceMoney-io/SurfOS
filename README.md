@@ -28,7 +28,7 @@ flowchart TB
 
 | Piece | What it is |
 | --- | --- |
-| Wardrobe | Rust style switcher. Crest, Lumen, and Nightwave are full original themes. Drift and Keel are scaffolds. |
+| Wardrobe | Rust style switcher. Crest, Lumen, and Nightwave are full original themes. Drift and Keel are scaffolds. The same five looks theme SurfOS Browser. |
 | Helm | Settings. Every `security.*` key is rejected. |
 | Harbor | Signed application catalog and permission review. |
 | Breakwater | Security center, download scan, quarantine, USB allow-list. |
@@ -135,10 +135,14 @@ cannot be cleared. See [SECURITY.md](SECURITY.md).
 - This environment did not boot a full image in QEMU. The image build needs
   podman, a Fedora base pull, and several gigabytes, and it is not the
   default CI job.
-- Marlin, Gull, Quill, Abacus, Deck, and Ripple are specified as unofficial
-  rebuilds and are not precompiled here. Production launch fails closed
-  until those binaries exist. Wrapper applications install from Flatpak
-  once a signed catalog and a network are available.
+- SurfOS Browser is a Gecko overlay on a pinned ESR tarball. The image
+  ships the overlay, policies, launcher, and content blocker. It does not
+  ship a compiled engine. The recipe is `scripts/build-browser.sh`. A full
+  compile is not part of the default CI job. Gull, Quill, Abacus, Deck, and
+  Ripple are still specified as rebuilds and are not precompiled here.
+  Production launch fails closed until those binaries exist. Wrapper
+  applications install from Flatpak once a signed catalog and a network
+  are available.
 - Drift and Keel have colors, wallpapers, and a desktop-theme shell. Their
   pointers, sounds, and window decorations are not finished.
 - Parchment reads and annotates PDFs. It does not rewrite page content.

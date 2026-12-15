@@ -1,0 +1,14 @@
+/* Lumen: paper and sea-glass. */
+:root {
+  --toolbar-bgcolor: #f6f4ef !important;
+  --toolbar-color: #1a1c19 !important;
+  --toolbarbutton-icon-fill: #1a1c19 !important;
+  --tab-selected-bgcolor: #ffffff !important;
+  --lwt-accent-color: #3f8f86 !important;
+  --lwt-text-color: #1a1c19 !important;
+}
+#nav-bar, #TabsToolbar, #navigator-toolbox {
+  background: #f6f4ef !important;
+  color: #1a1c19 !important;
+  border-bottom: 2px solid #3f8f86 !important;
+}
