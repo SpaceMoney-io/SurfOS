@@ -280,15 +280,27 @@ EOF
     mkdir -p /mnt/sysroot/boot/efi
     mount "$esp" /mnt/sysroot/boot/efi
 
-    say "Copying SurfOS onto the encrypted disk."
     src=/run/rootfsbase
     if [[ ! -d "$src/usr" ]]; then
         src=/
     fi
-    rsync -aH --numeric-ids \
-        --exclude proc --exclude sys --exclude dev --exclude run \
-        --exclude tmp --exclude mnt --exclude var/tmp \
-        "$src"/ /mnt/sysroot/
+    say "Copying SurfOS from ${src}."
+    # Stay on one filesystem so the copy does not walk into the disk it is
+    # writing, or into /proc, /sys, /dev, or /run. A changed file while the
+    # live system is running is not a failed install.
+    set +e
+    tar --one-file-system --warning=no-file-changed --ignore-failed-read \
+        -C "$src" \
+        --exclude=./proc --exclude=./sys --exclude=./dev --exclude=./run \
+        --exclude=./tmp --exclude=./mnt --exclude=./var/tmp \
+        -cf - . | tar -C /mnt/sysroot -xf -
+    copy_status=$?
+    set -e
+    if [[ "$copy_status" -gt 1 ]]; then
+        say "Copy failed (${copy_status})."
+        exit "$copy_status"
+    fi
+    say "Copy finished."
     mkdir -p /mnt/sysroot/proc /mnt/sysroot/sys /mnt/sysroot/dev /mnt/sysroot/run \
         /mnt/sysroot/tmp /mnt/sysroot/mnt /mnt/sysroot/boot/efi/surfos \
         /mnt/sysroot/boot/efi/EFI/BOOT /mnt/sysroot/boot/efi/loader/entries
