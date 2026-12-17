@@ -247,35 +247,51 @@ apply_install() {
     say "Erasing ${target} and installing SurfOS."
     # The kernel and initramfs stay on an unencrypted /boot. The root is LUKS2.
     # The first slice is the BIOS boot partition. GRUB embeds its core image
-    # there on a GPT disk and refuses to install without it.
+    # there on a GPT disk and refuses to install without it. The last slice is
+    # scratch space for unpacking the image. It is not on the root filesystem,
+    # because bootc remounts that filesystem read-only when it finishes, and
+    # it is removed before the machine reboots.
+    local disk_bytes scratch_bytes reserved root_bytes root_mib
+    disk_bytes="$(blockdev --getsize64 "$disk")"
+    scratch_bytes=$((16 * 1024 * 1024 * 1024))
+    reserved=$(( (2 + 512 + 2048) * 1024 * 1024 + scratch_bytes + 8 * 1024 * 1024 ))
+    root_bytes=$((disk_bytes - reserved))
+    if (( root_bytes < 12 * 1024 * 1024 * 1024 )); then
+        say "The disk is too small."
+        exit 1
+    fi
+    root_mib=$((root_bytes / 1024 / 1024))
     sfdisk --wipe always --wipe-partitions always "$disk" <<EOF
 label: gpt
 size=2MiB, type=21686148-6449-6E6F-744E-656564454649, name=BIOS
 size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP
 size=2GiB, type=BC13C2FF-59E6-4262-A352-B275FD6F7172, name=boot
-type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=root
+size=${root_mib}MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=root
+type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=scratch
 EOF
     blockdev --rereadpt "$disk" || true
     udevadm settle || true
     esp=""
-    local bootp=""
+    local bootp="" scratchp=""
     for _try in 1 2 3 4 5 6 7 8 9 10; do
-        if [[ -b "${disk}p2" && -b "${disk}p3" && -b "${disk}p4" ]]; then
+        if [[ -b "${disk}p2" && -b "${disk}p3" && -b "${disk}p4" && -b "${disk}p5" ]]; then
             esp="${disk}p2"
             bootp="${disk}p3"
             rootp="${disk}p4"
+            scratchp="${disk}p5"
             break
         fi
-        if [[ -b "${disk}2" && -b "${disk}3" && -b "${disk}4" ]]; then
+        if [[ -b "${disk}2" && -b "${disk}3" && -b "${disk}4" && -b "${disk}5" ]]; then
             esp="${disk}2"
             bootp="${disk}3"
             rootp="${disk}4"
+            scratchp="${disk}5"
             break
         fi
         sleep 0.5
         udevadm settle || true
     done
-    [[ -n "$esp" && -n "$bootp" ]] || { say "Partitions did not appear."; exit 1; }
+    [[ -n "$esp" && -n "$bootp" && -n "$scratchp" ]] || { say "Partitions did not appear."; exit 1; }
 
     say "Formatting the encrypted disk."
     printf '%s' "$passphrase" | cryptsetup luksFormat --type luks2 --batch-mode \
@@ -293,17 +309,12 @@ EOF
     mkdir -p /mnt/sysroot/boot/efi
     mount "$esp" /mnt/sysroot/boot/efi
     # bootc unpacks the image under /var/tmp. The live root is a RAM overlay
-    # and is too small, so the scratch file lives on the target disk. It is
-    # unlinked before bootc scans that disk, while the loop device keeps it.
-    # A mount with a fixed SELinux context cannot store the install_t label
-    # bootc writes, so this is a normal filesystem. The image helper is not
-    # root, so the directory is world-writable like a normal /var/tmp.
-    truncate -s 16G /mnt/sysroot/install-scratch.img
-    scratch_loop="$(losetup --find --show /mnt/sysroot/install-scratch.img)"
-    mkfs.ext4 -F -L surfos-scratch "$scratch_loop"
+    # and is too small. The scratch partition is a normal filesystem so bootc
+    # can store SELinux labels, and the image helper is not root.
+    mkfs.ext4 -F -L surfos-scratch "$scratchp"
     scratch_mnt=/mnt/install-scratch
     mkdir -p "$scratch_mnt"
-    mount -o rw "$scratch_loop" "$scratch_mnt"
+    mount -o rw "$scratchp" "$scratch_mnt"
     chmod 1777 "$scratch_mnt"
     if command -v chcon >/dev/null 2>&1; then
         chcon -t tmp_t "$scratch_mnt" || true
@@ -326,7 +337,6 @@ EOF
         fi
         chmod 1777 "$dest"
     done
-    rm -f /mnt/sysroot/install-scratch.img
     export TMPDIR=/var/tmp
     probe=/var/tmp/.surfos-label-test
     touch "$probe"
@@ -368,19 +378,24 @@ EOF
         setenforce 0 || true
     fi
     say "Live SELinux mode: $(getenforce 2>/dev/null || echo unknown)"
-    BOOTC_SETENFORCE0_FALLBACK=1 bootc install to-filesystem \
-        --source-imgref "oci-archive:${archive}" \
-        --target-imgref "${image_ref}" \
-        --skip-fetch-check \
-        --generic-image \
-        --root-mount-spec "UUID=${root_uuid}" \
-        --boot-mount-spec "UUID=${boot_uuid}" \
-        --karg "root=UUID=${root_uuid}" \
-        --karg "rd.luks.uuid=${luks_uuid}" \
-        --karg "rd.luks.options=discard" \
-        --karg "console=tty0" \
-        --karg "console=ttyS0,115200" \
-        /mnt/sysroot 2>&1 | tee -a /dev/ttyS0
+    bootc_args=(
+        install to-filesystem
+        --source-imgref "oci-archive:${archive}"
+        --target-imgref "${image_ref}"
+        --skip-fetch-check
+        --generic-image
+        --root-mount-spec "UUID=${root_uuid}"
+        --boot-mount-spec "UUID=${boot_uuid}"
+        --karg "root=UUID=${root_uuid}"
+        --karg "rd.luks.uuid=${luks_uuid}"
+        --karg "rd.luks.options=discard"
+        --karg "console=tty0"
+        --karg "console=ttyS0,115200"
+    )
+    if bootc install to-filesystem --help 2>&1 | grep -q -- '--skip-finalize'; then
+        bootc_args+=(--skip-finalize)
+    fi
+    BOOTC_SETENFORCE0_FALLBACK=1 bootc "${bootc_args[@]}" /mnt/sysroot 2>&1 | tee -a /dev/ttyS0
     # tee's success must not hide a failed install.
     [[ "${PIPESTATUS[0]}" -eq 0 ]]
     mount -o remount,rw /mnt/sysroot || true
@@ -460,8 +475,6 @@ EOF
     rm -f /var/tmp/surfos-initrd.img
 
     sync
-    # The scratch loop holds a deleted file on the root filesystem. Detach it
-    # before that filesystem is unmounted.
     if [[ ${#mounted_temps[@]} -gt 0 ]]; then
         for dest in "${mounted_temps[@]}"; do
             umount "$dest" || true
@@ -470,9 +483,8 @@ EOF
     if [[ -n "${scratch_mnt:-}" ]]; then
         umount "$scratch_mnt" || true
     fi
-    if [[ -n "${scratch_loop:-}" ]]; then
-        losetup -d "$scratch_loop" || true
-    fi
+    # Drop the unpack partition so the installed disk does not keep it.
+    sfdisk --delete "$disk" 5
     umount /mnt/sysroot/boot/efi
     umount /mnt/sysroot/boot
     umount /mnt/sysroot
