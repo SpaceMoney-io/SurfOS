@@ -81,13 +81,14 @@ signal_shot() {
 }
 
 qdbus_bin() {
-    if command -v qdbus6 >/dev/null 2>&1; then
-        echo qdbus6
-    elif command -v qdbus >/dev/null 2>&1; then
-        echo qdbus
-    else
-        echo ""
-    fi
+    local candidate
+    for candidate in qdbus6 qdbus qdbus-qt6 /usr/lib64/qt6/bin/qdbus /usr/lib64/qt6/bin/qdbus-qt6; do
+        if command -v "$candidate" >/dev/null 2>&1 || [[ -x "$candidate" ]]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    echo ""
 }
 
 wait_plasma() {
