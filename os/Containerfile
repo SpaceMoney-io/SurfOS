@@ -106,7 +106,7 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
        done \
     && ln -sfn /usr/lib/systemd/system/surfos-tide.timer /etc/systemd/system/timers.target.wants/surfos-tide.timer \
     && if [ "$SURFOS_CI_SCREENS" = "1" ]; then \
-         dnf -y install qutebrowser qt6-qttools spectacle mesa-dri-drivers \
+         dnf -y install qutebrowser qt6-qttools spectacle mesa-dri-drivers xdotool \
              xorg-x11-server-Xorg plasma-workspace-x11 kwin-x11 && dnf -y clean all; \
          cp -a /tmp/ci-screens/etc/. /etc/; \
          cp -a /tmp/ci-screens/usr/. /usr/; \

@@ -303,8 +303,12 @@ write_panel_script() {
     }
     const shell = document.querySelector("#shell");
     if (shell && !shell.hidden) {
-      const button = document.querySelector('[data-panel="' + panel + '"]');
-      if (button) button.click();
+      const section = document.getElementById(panel);
+      if (!section || section.hidden) {
+        const button = document.querySelector('aside nav button[data-panel="' + panel + '"]');
+        if (button) button.click();
+      }
+      setTimeout(go, 700);
       return;
     }
     setTimeout(go, 500);
@@ -322,10 +326,20 @@ shot_aibot() {
     write_panel_script "$panel" "$pass"
     pkill -x qutebrowser >/dev/null 2>&1 || true
     sleep 0.5
-    qutebrowser --basedir "$HOME/.local/share/surfos/ci-qute" \
+    local base="$HOME/.local/share/surfos/ci-qute"
+    qutebrowser --basedir "$base" \
         --qt-arg name surfos \
         "http://127.0.0.1:8080/" >>/tmp/surfos-ci-tour.log 2>&1 &
-    sleep 14
+    sleep 6
+    local i
+    for i in $(seq 1 6); do
+        qutebrowser --basedir "$base" \
+            ":jseval document.querySelector('aside nav button[data-panel=${panel}]').click()" \
+            >>/tmp/surfos-ci-tour.log 2>&1 || true
+        sleep 2
+    done
+    xdotool search --class qutebrowser windowsize 1240 760 windowmove 20 16 >>/tmp/surfos-ci-tour.log 2>&1 || true
+    sleep 1
     signal_shot "$name"
     pkill -x qutebrowser >/dev/null 2>&1 || true
     sleep 0.5
@@ -352,10 +366,15 @@ shot_desktop drift
 shot_desktop keel
 
 apply_style crest
-pin_favorites
-open_launcher
+# Meta opens Kickoff during the desktop shots. After a style reload it does
+# not, so click the Cove button at the left of the panel and search.
+sleep 4
+xdotool mousemove --sync 32 784 click 1 >>/tmp/surfos-ci-tour.log 2>&1 || true
+sleep 1
+xdotool type --delay 80 'AI-Bot' >>/tmp/surfos-ci-tour.log 2>&1 || true
+sleep 1
 signal_shot cove-aibot-shortcuts
-close_launcher
+ask_key esc || true
 
 python3 - <<'PY'
 from pathlib import Path
