@@ -84,10 +84,6 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
     printf '1\n' > /usr/share/surfos/telemetry-disabled \
     && mkdir -p /usr/lib/surfos /var/lib/surfos/breakwater /var/lib/surfos/tide /etc/usbguard/rules.d \
     && getent group surfos >/dev/null || groupadd --system surfos \
-    && if [ -s /run/secrets/surfos-pass ]; then \
-         useradd --create-home --groups surfos --shell /bin/bash surfer \
-         && printf 'surfer:%s\n' "$(cat /run/secrets/surfos-pass)" | chpasswd; \
-       fi \
     && if [ "$SURFOS_DEVELOPER" = "1" ]; then \
          printf '1\n' > /usr/lib/surfos/developer-mode; \
          dnf -y install gcc git podman toolbox && dnf -y clean all; \
@@ -117,6 +113,10 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
          rm -f /usr/share/surfos/require-secure-boot; \
          chmod 0755 /usr/libexec/surfos-ci-tour /usr/libexec/surfos-ci-mount; \
          ln -sfn /usr/lib/systemd/system/surfos-ci-share.service /etc/systemd/system/graphical.target.wants/surfos-ci-share.service; \
+       fi \
+    && if [ -s /run/secrets/surfos-pass ]; then \
+         useradd --create-home --groups surfos --shell /bin/bash surfer \
+         && printf 'surfer:%s\n' "$(cat /run/secrets/surfos-pass)" | chpasswd; \
        fi \
     && rm -rf /tmp/ci-screens \
     && /usr/libexec/install-aibot.sh \

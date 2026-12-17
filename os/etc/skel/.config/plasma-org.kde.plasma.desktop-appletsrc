@@ -29,7 +29,7 @@ AppletOrder=2;3;4
 [Containments][2]
 formfactor=0
 immutability=1
-plugin=org.kde.desktopcontainment
+plugin=org.kde.plasma.folder
 wallpaperplugin=org.kde.image
 
 [Containments][2][Wallpaper][org.kde.image][General]
