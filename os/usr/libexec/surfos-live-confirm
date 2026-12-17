@@ -478,19 +478,13 @@ EOF
         kver="$(uname -r)"
     fi
     say "Building the encrypted boot image."
-    # A late tmpfs can cover /tmp after the first scratch mount. Put it back
-    # before dracut, and keep the log on the scratch mount itself.
+    # A late tmpfs can cover /tmp after the first scratch mount. Put the
+    # scratch disk back. dracut writes on the scratch mount either way.
     systemctl stop tmp.mount >/dev/null 2>&1 || true
     for dest in /var/tmp /tmp; do
-        resolved="$dest"
-        if [[ -L "$resolved" ]]; then
-            resolved="$(readlink -f "$resolved")"
-        fi
-        mkdir -p "$resolved"
-        if ! findmnt -n -o SOURCE "$resolved" 2>/dev/null | grep -q "$scratchp"; then
-            mount --bind "$scratch_mnt" "$resolved"
-        fi
-        chmod 1777 "$resolved"
+        mkdir -p "$dest" 2>/dev/null || true
+        mount --bind "$scratch_mnt" "$dest" 2>/dev/null || true
+        chmod 1777 "$dest" 2>/dev/null || true
     done
     # The live system is this image, so its dracut matches the installed kernel.
     dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir "$scratch_mnt")
