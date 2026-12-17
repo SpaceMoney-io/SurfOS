@@ -6,7 +6,7 @@ on:
 
 jobs:
   compile:
-    runs-on: ubuntu-latest-16-cores
+    runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,7 @@ jobs:
           SURFOS_BROWSER_WORK: /mnt/surfos-browser-build
           SCCACHE_DIR: /mnt/sccache
           MOZBUILD_STATE_PATH: /mnt/mozbuild
+          CARGO_BUILD_JOBS: "1"
         run: |
           set -euo pipefail
           sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild

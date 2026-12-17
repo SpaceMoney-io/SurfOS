@@ -19,5 +19,5 @@ ac_add_options --with-unsigned-addon-scopes=app,system
 # RLBox stays on. scripts/compile-browser-stage.sh appends --with-wasi-sysroot
 # after it installs the pinned WASI sysroot.
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-surfos
-mk_add_options MOZ_MAKE_FLAGS="-j2"
+mk_add_options MOZ_MAKE_FLAGS="-j1"
 mk_add_options AUTOCLOBBER=1
