@@ -15,9 +15,7 @@ concurrency:
 
 jobs:
   screens:
-    # Ubuntu 26.04 runners use kernel 7, which rejects the mount flags
-    # osbuild still passes. Ubuntu 24.04 builds the disk image.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
