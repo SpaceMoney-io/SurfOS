@@ -97,7 +97,10 @@ wait_plasma() {
             log "kwin is up; starting plasmashell"
             systemctl --user reset-failed plasma-plasmashell.service >>/tmp/surfos-ci-tour.log 2>&1 || true
             systemctl --user start plasma-plasmashell.service >>/tmp/surfos-ci-tour.log 2>&1 || true
+            sleep 3
             if ! pgrep -x plasmashell >/dev/null 2>&1; then
+                log "plasma unit did not stay up; starting plasmashell directly"
+                journalctl --user -b --no-pager -n 60 >>/tmp/surfos-ci-tour.log 2>&1 || true
                 plasmashell >>/tmp/surfos-ci-tour.log 2>&1 &
             fi
         fi
@@ -151,15 +154,43 @@ apply_style() {
         fi
         sleep 1
     done
-    sleep 6
+    sleep 4
+    paint_wallpaper "$wall"
+    sleep 3
+}
+
+paint_wallpaper() {
+    local wall="$1"
+    local bin out
+    bin="$(qdbus_bin)"
+    if [[ -z "$bin" ]]; then
+        fail "qdbus is missing; cannot set wallpaper $wall"
+    fi
+    out="$("$bin" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        var desks = desktops();
+        if (desks.length < 1) { print('nodesktop'); }
+        else {
+            for (var i = 0; i < desks.length; i++) {
+                var d = desks[i];
+                d.wallpaperPlugin = 'org.kde.image';
+                d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+                d.writeConfig('Image', 'file://$wall');
+            }
+            print('desktops=' + desks.length);
+        }
+    " 2>>/tmp/surfos-ci-tour.log || true)"
+    log "wallpaper $wall -> ${out:-empty}"
+    if [[ "$out" != *desktops=* ]]; then
+        fail "plasmashell did not paint a desktop for $wall"
+    fi
 }
 
 open_windows() {
     pkill -x konsole >/dev/null 2>&1 || true
     sleep 0.5
-    konsole --separate -e bash -c 'printf "SurfOS\n"; cat /etc/os-release; sleep 3600' >>/tmp/surfos-ci-tour.log 2>&1 &
+    konsole --separate --qwindowgeometry 520x260+24+48 -e bash -c 'printf "SurfOS\n"; cat /etc/os-release; sleep 3600' >>/tmp/surfos-ci-tour.log 2>&1 &
     sleep 1
-    konsole --separate -e bash -c 'surfos-wardrobe list; sleep 3600' >>/tmp/surfos-ci-tour.log 2>&1 &
+    konsole --separate --qwindowgeometry 560x240+640+420 -e bash -c 'surfos-wardrobe list; sleep 3600' >>/tmp/surfos-ci-tour.log 2>&1 &
     sleep 2
 }
 
@@ -262,6 +293,10 @@ shot_aibot() {
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export QT_QPA_PLATFORM=xcb
+export QSG_RHI_BACKEND=software
+export QT_QUICK_BACKEND=software
+export LIBGL_ALWAYS_SOFTWARE=1
+export KWIN_COMPOSE=N
 unset WAYLAND_DISPLAY || true
 mkdir -p "$HOME/.local/share/surfos" "$HOME/Downloads"
 chmod 700 "$HOME/.local/share/surfos"
