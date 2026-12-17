@@ -26,12 +26,13 @@ SHOTS = [
     "harbor",
     "breakwater-firmware",
     "tide",
+    "browser-status",
+    "browser-window",
     "aibot-chat",
     "aibot-team",
     "aibot-connections",
     "aibot-security",
     "aibot-inspector",
-    "browser-window",
 ]
 KEYS = {"meta_l", "esc", "ret", "spc"}
 
