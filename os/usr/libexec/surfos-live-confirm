@@ -242,7 +242,8 @@ apply_install() {
     if [[ -z "${SURFOS_SYS_BLOCK:-}" && -c /dev/ttyS0 ]]; then
         exec 2>>/dev/ttyS0
     fi
-    trap 'code=$?; say "SURFOS-INSTALL-FAIL ${code}"; exit "$code"' ERR
+    install_failed=1
+    trap 'if [[ "${install_failed}" == 1 ]]; then say "SURFOS-INSTALL-FAIL $?"; fi' EXIT
 
     say "Erasing ${target} and installing SurfOS."
     # The kernel and initramfs stay on an unencrypted /boot. The root is LUKS2.
@@ -401,12 +402,19 @@ EOF
     mount -o remount,rw /mnt/sysroot || true
     mount -o remount,rw /mnt/sysroot/boot || true
 
-    deploy="$(find /mnt/sysroot/ostree/deploy -type d -name '*.0' 2>/dev/null | head -n 1 || true)"
-    [[ -n "$deploy" && -d "${deploy}/etc" ]] || { say "The bootc deployment is missing."; exit 1; }
-    origin="${deploy}.origin"
-    if [[ ! -f "$origin" ]]; then
-        origin="$(find /mnt/sysroot -name '*.origin' -type f | head -n 1 || true)"
+    shopt -s nullglob
+    origins=(/mnt/sysroot/ostree/deploy/*/deploy/*.origin)
+    shopt -u nullglob
+    if [[ ${#origins[@]} -eq 0 ]]; then
+        say "The bootc deployment is missing."
+        find /mnt/sysroot/ostree -maxdepth 5 -printf '%y %p\n' 2>/dev/null | head -n 80 | while IFS= read -r line; do
+            say "  $line"
+        done || true
+        exit 1
     fi
+    origin="${origins[0]}"
+    deploy="${origin%.origin}"
+    [[ -d "$deploy" && -d "${deploy}/etc" ]] || { say "The bootc deployment is missing."; exit 1; }
     [[ -n "$origin" && -f "$origin" ]] || { say "The bootc origin is missing."; exit 1; }
     say "Image origin: $(tr '\n' ' ' < "$origin")"
     prefix="${image_ref%%:*}"
@@ -490,6 +498,7 @@ EOF
     umount /mnt/sysroot
     cryptsetup close surfos-root
     sync
+    install_failed=0
     say "SURFOS-INSTALL-OK"
     if [[ ! -f /usr/lib/surfos/ci-unattended ]]; then
         systemctl reboot || true

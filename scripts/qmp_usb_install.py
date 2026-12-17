@@ -266,7 +266,7 @@ def main() -> None:
             if b"SURFOS-INSTALL-OK" in text:
                 shot(client, args.work, args.shots, f"{args.name}-installed")
                 break
-            if b"SURFOS-INSTALL-FAIL" in text:
+            if b"SURFOS-INSTALL-FAIL" in text or b"deployment is missing" in text:
                 tail = text[-4000:].decode("utf-8", "replace")
                 raise SystemExit(f"installer failed\n{tail}")
             time.sleep(5)
