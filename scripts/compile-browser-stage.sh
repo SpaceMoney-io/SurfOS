@@ -103,7 +103,7 @@ for stage in 1 2 3 4 5 6; do
     echo "compile stage ${stage}"
     stage_log="$work/mach-stage-${stage}.log"
     set +e
-    timeout --signal=TERM 45m ./mach build >"$stage_log" 2>&1 &
+    timeout --signal=TERM --kill-after=60s 45m ./mach build >"$stage_log" 2>&1 &
     mach_pid=$!
     while kill -0 "$mach_pid" 2>/dev/null; do
         echo "stage ${stage} still building $(date -u +%H:%M:%S) log=$(wc -l <"$stage_log" 2>/dev/null || echo 0)"
@@ -118,7 +118,9 @@ for stage in 1 2 3 4 5 6; do
         produced=1
         break
     fi
-    if [[ "$code" -ne 0 && "$code" -ne 124 ]]; then
+    # mach turns the slice's SIGTERM into exit 143. timeout reports that
+    # instead of 124. 137 is the following SIGKILL. Both mean the slice ended.
+    if [[ "$code" -ne 0 && "$code" -ne 124 && "$code" -ne 137 && "$code" -ne 143 ]]; then
         echo "mach build failed with ${code}" >&2
         exit "$code"
     fi
