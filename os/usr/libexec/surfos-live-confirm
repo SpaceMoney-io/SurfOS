@@ -243,6 +243,7 @@ apply_install() {
         exec 2>>/dev/ttyS0
     fi
     install_failed=1
+    trap 'say "command failed at line ${LINENO}: ${BASH_COMMAND}"' ERR
     trap 'code=$?; if [[ "${install_failed}" == 1 ]]; then say "SURFOS-INSTALL-FAIL ${code}"; fi' EXIT
 
     say "Erasing ${target} and installing SurfOS."
@@ -477,20 +478,19 @@ EOF
     if [[ ! -d "/usr/lib/modules/${kver}" ]]; then
         kver="$(uname -r)"
     fi
-    say "Building the encrypted boot image."
+    say "Building the encrypted boot image. kver=${kver-} scratch=${scratch_mnt:-/mnt/install-scratch}"
     # The live system is this image, so its dracut matches the installed kernel.
-    # Do not stop tmp.mount: that unmounts the scratch disk when /tmp is the
-    # scratch mount, and it can tear down this installer.
-    dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir "$scratch_mnt")
+    scratch_dir="${scratch_mnt:-/mnt/install-scratch}"
+    dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir "$scratch_dir")
     if [[ -f "${deploy}/etc/crypttab" ]]; then
         dracut_args+=(--include "${deploy}/etc/crypttab" /etc/crypttab)
     fi
     if [[ -f "${deploy}/etc/surfos-ci.key" ]]; then
         dracut_args+=(--include "${deploy}/etc/surfos-ci.key" /etc/surfos-ci.key)
     fi
-    dracut_log="$scratch_mnt/dracut.log"
+    dracut_log="$scratch_dir/dracut.log"
     set +e
-    dracut "${dracut_args[@]}" "$scratch_mnt/surfos-initrd.img" >"$dracut_log" 2>&1
+    dracut "${dracut_args[@]}" "$scratch_dir/surfos-initrd.img" >"$dracut_log" 2>&1
     dracut_status=$?
     set -e
     if [[ "$dracut_status" -ne 0 ]]; then
@@ -504,8 +504,8 @@ EOF
         fi
         exit 1
     fi
-    cp -a "$scratch_mnt/surfos-initrd.img" "$initrd_path"
-    rm -f "$scratch_mnt/surfos-initrd.img"
+    cp -a "$scratch_dir/surfos-initrd.img" "$initrd_path"
+    rm -f "$scratch_dir/surfos-initrd.img"
 
     sync
     if [[ ${#mounted_temps[@]} -gt 0 ]]; then
