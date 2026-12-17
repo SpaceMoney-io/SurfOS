@@ -267,9 +267,8 @@ shot_command() {
     pkill -x konsole >/dev/null 2>&1 || true
 }
 
-write_panel_script() {
-    local panel="$1"
-    local pass="$2"
+write_login_script() {
+    local pass="$1"
     local dir="$HOME/.local/share/surfos/ci-qute/data/greasemonkey"
     mkdir -p "$dir"
     chmod 700 "$HOME/.local/share/surfos/ci-qute" "$dir"
@@ -280,7 +279,6 @@ write_panel_script() {
 // @run-at document-idle
 // ==/UserScript==
 (function () {
-  const panel = "$panel";
   const pass = "$pass";
   function go() {
     const enroll = document.querySelector("#enroll-form");
@@ -302,15 +300,7 @@ write_panel_script() {
       return;
     }
     const shell = document.querySelector("#shell");
-    if (shell && !shell.hidden) {
-      const section = document.getElementById(panel);
-      if (!section || section.hidden) {
-        const button = document.querySelector('aside nav button[data-panel="' + panel + '"]');
-        if (button) button.click();
-      }
-      setTimeout(go, 700);
-      return;
-    }
+    if (shell && !shell.hidden) return;
     setTimeout(go, 500);
   }
   setTimeout(go, 600);
@@ -319,30 +309,37 @@ EOF
     chmod 600 "$dir/panel.js"
 }
 
-shot_aibot() {
-    local panel="$1"
-    local name="$2"
-    local pass="$3"
-    write_panel_script "$panel" "$pass"
+shot_aibot_pages() {
+    local pass="$1"
+    local base="$HOME/.local/share/surfos/ci-qute"
+    write_login_script "$pass"
     pkill -x qutebrowser >/dev/null 2>&1 || true
     sleep 0.5
-    local base="$HOME/.local/share/surfos/ci-qute"
+    # One login. Restarting the browser for every panel hits the auth limit
+    # and the later shots stay on the owner gate.
     qutebrowser --basedir "$base" \
         --qt-arg name surfos \
         "http://127.0.0.1:8080/" >>/tmp/surfos-ci-tour.log 2>&1 &
-    sleep 6
-    local i
-    for i in $(seq 1 6); do
-        qutebrowser --basedir "$base" \
-            ":jseval document.querySelector('aside nav button[data-panel=${panel}]').click()" \
-            >>/tmp/surfos-ci-tour.log 2>&1 || true
-        sleep 2
-    done
+    sleep 8
     xdotool search --class qutebrowser windowsize 1240 760 windowmove 20 16 >>/tmp/surfos-ci-tour.log 2>&1 || true
-    sleep 1
-    signal_shot "$name"
+    local panel name i
+    while read -r panel name; do
+        for i in $(seq 1 4); do
+            qutebrowser --basedir "$base" \
+                ":jseval document.querySelector('aside nav button[data-panel=${panel}]').click()" \
+                >>/tmp/surfos-ci-tour.log 2>&1 || true
+            sleep 1
+        done
+        sleep 1
+        signal_shot "$name"
+    done <<'EOF'
+chat aibot-chat
+team aibot-team
+connectors aibot-connections
+security aibot-security
+inspector aibot-inspector
+EOF
     pkill -x qutebrowser >/dev/null 2>&1 || true
-    sleep 0.5
 }
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -420,11 +417,7 @@ c.confirm_quit = ["never"]
 c.content.javascript.enabled = True
 c.downloads.location.prompt = False
 EOF
-shot_aibot chat aibot-chat "$pass"
-shot_aibot team aibot-team "$pass"
-shot_aibot connectors aibot-connections "$pass"
-shot_aibot security aibot-security "$pass"
-shot_aibot inspector aibot-inspector "$pass"
+shot_aibot_pages "$pass"
 unset pass
 
 log "tour complete"
