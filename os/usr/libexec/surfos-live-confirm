@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # List internal disks and write an install snippet only after ERASE.
-# --apply partitions the chosen disk, formats LUKS2, and copies the live
-# system. Unattended mode is refused unless this boot is a CI guest with fw_cfg.
+# --apply partitions the chosen disk, formats LUKS2, and installs the signed
+# bootc image. Unattended mode is refused unless this boot is a CI guest with fw_cfg.
 set -euo pipefail
 
 sys_block="${SURFOS_SYS_BLOCK:-/sys/block}"
@@ -292,18 +292,48 @@ EOF
     # bootc unpacks the image under /var/tmp. The live root is a RAM overlay
     # and is too small, so the scratch file lives on the target disk. It is
     # unlinked before bootc scans that disk, while the loop device keeps it.
+    # A mount with a fixed SELinux context cannot store the install_t label
+    # bootc writes, so this is a normal filesystem. The image helper is not
+    # root, so the directory is world-writable like a normal /var/tmp.
     truncate -s 16G /mnt/sysroot/install-scratch.img
     scratch_loop="$(losetup --find --show /mnt/sysroot/install-scratch.img)"
     mkfs.ext4 -F -L surfos-scratch "$scratch_loop"
-    mkdir -p /var/tmp
-    if ! mount -o rw,context=system_u:object_r:tmp_t:s0 "$scratch_loop" /var/tmp; then
-        mount -o rw "$scratch_loop" /var/tmp
+    scratch_mnt=/mnt/install-scratch
+    mkdir -p "$scratch_mnt"
+    mount -o rw "$scratch_loop" "$scratch_mnt"
+    chmod 1777 "$scratch_mnt"
+    if command -v chcon >/dev/null 2>&1; then
+        chcon -t tmp_t "$scratch_mnt" || true
     fi
-    chmod 1777 /var/tmp
-    touch /var/tmp/.surfos-write-test
-    rm -f /var/tmp/.surfos-write-test
+    mounted_temps=()
+    for dest in /var/tmp /tmp; do
+        if [[ -L "$dest" ]]; then
+            dest="$(readlink -f "$dest")"
+        fi
+        mkdir -p "$dest"
+        already=0
+        for seen in ${mounted_temps[@]+"${mounted_temps[@]}"}; do
+            if [[ "$seen" == "$dest" ]]; then
+                already=1
+            fi
+        done
+        if [[ "$already" == "0" ]]; then
+            mount --bind "$scratch_mnt" "$dest"
+            mounted_temps+=("$dest")
+        fi
+        chmod 1777 "$dest"
+    done
     rm -f /mnt/sysroot/install-scratch.img
     export TMPDIR=/var/tmp
+    probe=/var/tmp/.surfos-label-test
+    touch "$probe"
+    chcon -t tmp_t "$probe"
+    rm -f "$probe"
+    if id nobody >/dev/null 2>&1; then
+        runuser -u nobody -- touch /var/tmp/.surfos-nobody-test
+        rm -f /var/tmp/.surfos-nobody-test
+    fi
+    say "Scratch directory is writable."
 
     local archive="" candidate live_mount image_ref deploy origin entry
     local initrd_rel initrd_path kver
@@ -329,8 +359,12 @@ EOF
     root_uuid="$(blkid -s UUID -o value /dev/mapper/surfos-root)"
     boot_uuid="$(blkid -s UUID -o value "$bootp")"
     say "Installing the signed image."
-    # The live system is not in the install_t domain. bootc can continue
-    # while SELinux is permissive, which this boot already is.
+    # The live system is not in the install_t domain. Permissive mode is
+    # limited to this installer. The installed system boots enforcing.
+    if command -v setenforce >/dev/null 2>&1; then
+        setenforce 0 || true
+    fi
+    say "Live SELinux mode: $(getenforce 2>/dev/null || echo unknown)"
     BOOTC_SETENFORCE0_FALLBACK=1 bootc install to-filesystem \
         --source-imgref "oci-archive:${archive}" \
         --target-imgref "${image_ref}" \
@@ -363,20 +397,22 @@ EOF
         exit 1
     fi
 
-    mkdir -p "${deploy}/proc" "${deploy}/sys" "${deploy}/dev" "${deploy}/run" "${deploy}/tmp"
-    mount --bind /proc "${deploy}/proc"
-    mount --bind /sys "${deploy}/sys"
-    mount --bind /dev "${deploy}/dev"
-    mount --bind /run "${deploy}/run"
-    if ! chroot "$deploy" getent group surfos >/dev/null; then
-        chroot "$deploy" groupadd --system surfos
+    # Ostree keeps /var and /home as symlinks to the sysroot. Creating the
+    # account through the host path follows those symlinks. A chroot would not.
+    var_target="$(readlink -f "${deploy}/var" || true)"
+    if [[ -n "$var_target" ]]; then
+        mkdir -p "${var_target}/home" "${var_target}/roothome" "${var_target}/tmp"
     fi
-    if chroot "$deploy" id -u "$account" >/dev/null 2>&1; then
-        chroot "$deploy" usermod -a -G surfos "$account"
+    if ! grep -q '^surfos:' "${deploy}/etc/group"; then
+        groupadd --prefix "$deploy" --system surfos
+    fi
+    if grep -q "^${account}:" "${deploy}/etc/passwd"; then
+        usermod --prefix "$deploy" -a -G surfos "$account"
     else
-        chroot "$deploy" useradd -m -G surfos -s /bin/bash "$account"
+        useradd --prefix "$deploy" -m -G surfos -s /bin/bash "$account"
     fi
-    printf '%s:%s\n' "$account" "$passphrase" | chroot "$deploy" chpasswd
+    pass_hash="$(printf '%s' "$passphrase" | openssl passwd -6 -stdin)"
+    usermod --prefix "$deploy" -p "$pass_hash" "$account"
 
     if [[ -f "${deploy}/usr/lib/surfos/ci-unattended" ]]; then
         keyfile="${deploy}/etc/surfos-ci.key"
@@ -390,9 +426,13 @@ EOF
         printf 'surfos UUID=%s none luks,discard\n' "$luks_uuid" > "${deploy}/etc/crypttab"
     fi
     chmod 0644 "${deploy}/etc/crypttab"
-    if command -v restorecon >/dev/null 2>&1; then
-        chroot "$deploy" restorecon -R /etc /var /home /root || true
-        restorecon -R /mnt/sysroot/boot || true
+    contexts="${deploy}/etc/selinux/targeted/contexts/files/file_contexts"
+    if [[ -f "$contexts" ]] && command -v setfiles >/dev/null 2>&1; then
+        say "Labeling the installed system."
+        setfiles -F -r "$deploy" "$contexts" "${deploy}/usr" "${deploy}/etc" || say "Some files in the deployment could not be labeled."
+        setfiles -F -r /mnt/sysroot "$contexts" /mnt/sysroot/boot || say "Some boot files could not be labeled."
+    elif command -v restorecon >/dev/null 2>&1; then
+        restorecon -R "${deploy}/etc" /mnt/sysroot/boot || true
     fi
 
     entry="$(find /mnt/sysroot/boot/loader/entries -name '*.conf' -type f 2>/dev/null | head -n 1 || true)"
@@ -408,21 +448,31 @@ EOF
     kver="${kver%%$'\n'*}"
     [[ -n "$kver" ]] || { say "The image has no kernel."; exit 1; }
     say "Building the encrypted boot image."
-    chroot "$deploy" dracut --force --no-hostonly --add crypt --kver "$kver" /tmp/surfos-initrd.img
-    cp -a "${deploy}/tmp/surfos-initrd.img" "$initrd_path"
+    dracut_args=(--sysroot "$deploy" --force --no-hostonly --add crypt --kver "$kver")
+    if [[ -f "${deploy}/etc/surfos-ci.key" ]]; then
+        dracut_args+=(--include "${deploy}/etc/surfos-ci.key" /etc/surfos-ci.key)
+    fi
+    dracut "${dracut_args[@]}" /var/tmp/surfos-initrd.img
+    cp -a /var/tmp/surfos-initrd.img "$initrd_path"
+    rm -f /var/tmp/surfos-initrd.img
 
     sync
-    umount "${deploy}/run" || true
-    umount "${deploy}/dev" || true
-    umount "${deploy}/sys" || true
-    umount "${deploy}/proc" || true
-    umount /mnt/sysroot/boot/efi
-    umount /mnt/sysroot/boot
-    umount /mnt/sysroot
-    umount /var/tmp || true
+    # The scratch loop holds a deleted file on the root filesystem. Detach it
+    # before that filesystem is unmounted.
+    if [[ ${#mounted_temps[@]} -gt 0 ]]; then
+        for dest in "${mounted_temps[@]}"; do
+            umount "$dest" || true
+        done
+    fi
+    if [[ -n "${scratch_mnt:-}" ]]; then
+        umount "$scratch_mnt" || true
+    fi
     if [[ -n "${scratch_loop:-}" ]]; then
         losetup -d "$scratch_loop" || true
     fi
+    umount /mnt/sysroot/boot/efi
+    umount /mnt/sysroot/boot
+    umount /mnt/sysroot
     cryptsetup close surfos-root
     sync
     say "SURFOS-INSTALL-OK"

@@ -42,6 +42,7 @@ RUN dnf -y install \
         clevis-pin-tpm2 \
         clevis-systemd \
         cryptsetup \
+        openssl \
         parted \
         dosfstools \
         e2fsprogs \
