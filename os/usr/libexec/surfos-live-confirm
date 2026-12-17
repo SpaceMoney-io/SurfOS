@@ -246,8 +246,11 @@ apply_install() {
 
     say "Erasing ${target} and installing SurfOS."
     # The kernel and initramfs stay on an unencrypted /boot. The root is LUKS2.
+    # The first slice is the BIOS boot partition. GRUB embeds its core image
+    # there on a GPT disk and refuses to install without it.
     sfdisk --wipe always --wipe-partitions always "$disk" <<EOF
 label: gpt
+size=2MiB, type=21686148-6449-6E6F-744E-656564454649, name=BIOS
 size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP
 size=2GiB, type=BC13C2FF-59E6-4262-A352-B275FD6F7172, name=boot
 type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=root
@@ -257,16 +260,16 @@ EOF
     esp=""
     local bootp=""
     for _try in 1 2 3 4 5 6 7 8 9 10; do
-        if [[ -b "${disk}p1" && -b "${disk}p2" && -b "${disk}p3" ]]; then
-            esp="${disk}p1"
-            bootp="${disk}p2"
-            rootp="${disk}p3"
+        if [[ -b "${disk}p2" && -b "${disk}p3" && -b "${disk}p4" ]]; then
+            esp="${disk}p2"
+            bootp="${disk}p3"
+            rootp="${disk}p4"
             break
         fi
-        if [[ -b "${disk}1" && -b "${disk}2" && -b "${disk}3" ]]; then
-            esp="${disk}1"
-            bootp="${disk}2"
-            rootp="${disk}3"
+        if [[ -b "${disk}2" && -b "${disk}3" && -b "${disk}4" ]]; then
+            esp="${disk}2"
+            bootp="${disk}3"
+            rootp="${disk}4"
             break
         fi
         sleep 0.5
