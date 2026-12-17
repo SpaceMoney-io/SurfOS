@@ -195,9 +195,39 @@ open_windows() {
     sleep 2
 }
 
+pin_favorites() {
+    local bin out
+    bin="$(qdbus_bin)"
+    if [[ -z "$bin" ]]; then
+        log "no qdbus; launcher favorites stay at the session default"
+        return 0
+    fi
+    out="$("$bin" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        var fav = 'org.surfos.AIBot.desktop,org.surfos.AIBotTeam.desktop,org.surfos.AIBotConnections.desktop,org.surfos.ModelFinder.desktop,org.surfos.Helm.desktop,org.surfos.Breakwater.desktop,org.surfos.Wardrobe.desktop,org.surfos.Harbor.desktop';
+        var found = 0;
+        var names = [];
+        var panels = panels();
+        for (var i = 0; i < panels.length; i++) {
+            var widgets = panels[i].widgets();
+            for (var j = 0; j < widgets.length; j++) {
+                names.push(widgets[j].type);
+                if (widgets[j].type.indexOf('kickoff') >= 0 || widgets[j].type.indexOf('kicker') >= 0) {
+                    widgets[j].currentConfigGroup = ['General'];
+                    widgets[j].writeConfig('favorites', fav);
+                    found++;
+                }
+            }
+        }
+        print('kickoff=' + found + ' panels=' + panels.length + ' widgets=' + names.join(','));
+    " 2>>/tmp/surfos-ci-tour.log || true)"
+    log "favorites ${out:-empty}"
+}
+
 open_launcher() {
+    # A shell that just restarted drops the Meta shortcut for a moment.
+    sleep 2
     ask_key meta_l || true
-    sleep 1
+    sleep 2
 }
 
 close_launcher() {
@@ -220,10 +250,19 @@ shot_command() {
     local script="$2"
     pkill -x konsole >/dev/null 2>&1 || true
     sleep 0.5
-    printf '%s\n' '#!/bin/bash' "$script" 'printf "\n--- done ---\n"' 'sleep 3600' >/tmp/surfos-shot.sh
+    rm -f /tmp/surfos-shot-ready
+    printf '%s\n' '#!/bin/bash' "$script" 'printf "\n--- done ---\n"' 'touch /tmp/surfos-shot-ready' 'sleep 3600' >/tmp/surfos-shot.sh
     chmod 755 /tmp/surfos-shot.sh
-    konsole --separate -e /tmp/surfos-shot.sh >>/tmp/surfos-ci-tour.log 2>&1 &
-    sleep 4
+    # Fill the screen so a different command changes the capture, not just a few glyphs.
+    konsole --separate --qwindowgeometry 1200x700+40+20 -e /tmp/surfos-shot.sh >>/tmp/surfos-ci-tour.log 2>&1 &
+    local i
+    for i in $(seq 1 30); do
+        if [[ -f /tmp/surfos-shot-ready ]]; then
+            break
+        fi
+        sleep 0.5
+    done
+    sleep 1
     signal_shot "$name"
     pkill -x konsole >/dev/null 2>&1 || true
 }
@@ -305,6 +344,7 @@ chmod 700 "$HOME/.local/share/surfos"
 log "tour start uid=$(id -u) home=$HOME"
 
 wait_plasma
+pin_favorites
 shot_desktop crest
 shot_desktop lumen
 shot_desktop nightwave
@@ -312,6 +352,7 @@ shot_desktop drift
 shot_desktop keel
 
 apply_style crest
+pin_favorites
 open_launcher
 signal_shot cove-aibot-shortcuts
 close_launcher
