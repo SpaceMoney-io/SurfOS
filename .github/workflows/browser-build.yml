@@ -67,8 +67,14 @@ jobs:
         env:
           SURFOS_SIGNING_KEY: ${{ secrets.SURFOS_SIGNING_KEY }}
           SURFOS_ENGINE_OUT: ${{ github.workspace }}/browser/engine
+          SURFOS_BROWSER_WORK: /mnt/surfos-browser-build
+          SCCACHE_DIR: /mnt/sccache
+          MOZBUILD_STATE_PATH: /mnt/mozbuild
         run: |
           set -euo pipefail
+          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild
+          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild
+          df -h / /mnt
           # shellcheck disable=SC1090
           source "$HOME/.cargo/env"
           scripts/compile-browser-stage.sh
@@ -78,7 +84,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surfos-browser-compile-log
-          path: ${{ runner.temp }}/surfos-browser-build/mach-*.log
+          path: /mnt/surfos-browser-build/mach-*.log
           if-no-files-found: ignore
           retention-days: 7
 
