@@ -243,7 +243,7 @@ apply_install() {
         exec 2>>/dev/ttyS0
     fi
     install_failed=1
-    trap 'if [[ "${install_failed}" == 1 ]]; then say "SURFOS-INSTALL-FAIL $?"; fi' EXIT
+    trap 'code=$?; if [[ "${install_failed}" == 1 ]]; then say "SURFOS-INSTALL-FAIL ${code}"; fi' EXIT
 
     say "Erasing ${target} and installing SurfOS."
     # The kernel and initramfs stay on an unencrypted /boot. The root is LUKS2.
@@ -457,6 +457,7 @@ EOF
         say "Labeling the installed system."
         setfiles -F -r "$deploy" "$contexts" "${deploy}/usr" "${deploy}/etc" || say "Some files in the deployment could not be labeled."
         setfiles -F -r /mnt/sysroot "$contexts" /mnt/sysroot/boot || say "Some boot files could not be labeled."
+        say "Labels written."
     elif command -v restorecon >/dev/null 2>&1; then
         restorecon -R "${deploy}/etc" /mnt/sysroot/boot || true
     fi
@@ -473,12 +474,28 @@ EOF
     kver="$(ls "${deploy}/usr/lib/modules")"
     kver="${kver%%$'\n'*}"
     [[ -n "$kver" ]] || { say "The image has no kernel."; exit 1; }
+    if [[ ! -d "/usr/lib/modules/${kver}" ]]; then
+        kver="$(uname -r)"
+    fi
     say "Building the encrypted boot image."
-    dracut_args=(--sysroot "$deploy" --force --no-hostonly --add crypt --kver "$kver")
+    # Build with the live system's dracut. The live system is this image, so
+    # its modules match the installed kernel. --sysroot follows the ostree
+    # /var symlink and fails before it writes anything.
+    dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir /var/tmp)
+    if [[ -f "${deploy}/etc/crypttab" ]]; then
+        dracut_args+=(--include "${deploy}/etc/crypttab" /etc/crypttab)
+    fi
     if [[ -f "${deploy}/etc/surfos-ci.key" ]]; then
         dracut_args+=(--include "${deploy}/etc/surfos-ci.key" /etc/surfos-ci.key)
     fi
-    dracut "${dracut_args[@]}" /var/tmp/surfos-initrd.img
+    dracut_log=/var/tmp/dracut.log
+    if ! dracut "${dracut_args[@]}" /var/tmp/surfos-initrd.img >"$dracut_log" 2>&1; then
+        say "The encrypted boot image failed."
+        tail -n 40 "$dracut_log" | while IFS= read -r line; do
+            say "  $line"
+        done
+        exit 1
+    fi
     cp -a /var/tmp/surfos-initrd.img "$initrd_path"
     rm -f /var/tmp/surfos-initrd.img
 
