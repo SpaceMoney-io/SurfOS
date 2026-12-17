@@ -478,26 +478,46 @@ EOF
         kver="$(uname -r)"
     fi
     say "Building the encrypted boot image."
-    # Build with the live system's dracut. The live system is this image, so
-    # its modules match the installed kernel. --sysroot follows the ostree
-    # /var symlink and fails before it writes anything.
-    dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir /var/tmp)
+    # A late tmpfs can cover /tmp after the first scratch mount. Put it back
+    # before dracut, and keep the log on the scratch mount itself.
+    systemctl stop tmp.mount >/dev/null 2>&1 || true
+    for dest in /var/tmp /tmp; do
+        resolved="$dest"
+        if [[ -L "$resolved" ]]; then
+            resolved="$(readlink -f "$resolved")"
+        fi
+        mkdir -p "$resolved"
+        if ! findmnt -n -o SOURCE "$resolved" 2>/dev/null | grep -q "$scratchp"; then
+            mount --bind "$scratch_mnt" "$resolved"
+        fi
+        chmod 1777 "$resolved"
+    done
+    # The live system is this image, so its dracut matches the installed kernel.
+    dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir "$scratch_mnt")
     if [[ -f "${deploy}/etc/crypttab" ]]; then
         dracut_args+=(--include "${deploy}/etc/crypttab" /etc/crypttab)
     fi
     if [[ -f "${deploy}/etc/surfos-ci.key" ]]; then
         dracut_args+=(--include "${deploy}/etc/surfos-ci.key" /etc/surfos-ci.key)
     fi
-    dracut_log=/var/tmp/dracut.log
-    if ! dracut "${dracut_args[@]}" /var/tmp/surfos-initrd.img >"$dracut_log" 2>&1; then
-        say "The encrypted boot image failed."
-        tail -n 40 "$dracut_log" | while IFS= read -r line; do
-            say "  $line"
-        done
+    dracut_log="$scratch_mnt/dracut.log"
+    set +e
+    dracut "${dracut_args[@]}" "$scratch_mnt/surfos-initrd.img" >"$dracut_log" 2>&1
+    dracut_status=$?
+    set -e
+    if [[ "$dracut_status" -ne 0 ]]; then
+        say "The encrypted boot image failed (${dracut_status})."
+        if [[ -f "$dracut_log" ]]; then
+            tail -n 40 "$dracut_log" | while IFS= read -r line; do
+                say "  $line"
+            done
+        else
+            say "  dracut wrote no log."
+        fi
         exit 1
     fi
-    cp -a /var/tmp/surfos-initrd.img "$initrd_path"
-    rm -f /var/tmp/surfos-initrd.img
+    cp -a "$scratch_mnt/surfos-initrd.img" "$initrd_path"
+    rm -f "$scratch_mnt/surfos-initrd.img"
 
     sync
     if [[ ${#mounted_temps[@]} -gt 0 ]]; then
