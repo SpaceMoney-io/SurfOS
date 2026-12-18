@@ -273,7 +273,21 @@ def main() -> None:
         else:
             tail = serial.read_bytes()[-4000:].decode("utf-8", "replace")
             raise SystemExit(f"install did not finish\n{tail}")
-        client.command("eject", {"device": "cd0"})
+        removed = False
+        last_error = ""
+        for execute, arguments in (
+            ("eject", {"id": "cd0"}),
+            ("eject", {"device": "cd0"}),
+            ("device_del", {"id": "cd0"}),
+        ):
+            try:
+                client.command(execute, arguments)
+                removed = True
+                break
+            except SystemExit as exc:
+                last_error = str(exc)
+        if not removed:
+            raise SystemExit(f"could not remove the installer USB\n{last_error}")
         client.command("system_reset")
         deadline = time.time() + args.install_seconds
         while time.time() < deadline:
