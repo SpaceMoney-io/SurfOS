@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: browser-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -37,7 +41,7 @@ jobs:
             /mnt/sccache
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/surfos-browser-build
+            /mnt/surfos-browser-build/firefox-*/obj-surfos
           key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
           restore-keys: |
             browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
@@ -125,7 +129,7 @@ jobs:
             /mnt/sccache
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/surfos-browser-build
+            /mnt/surfos-browser-build/firefox-*/obj-surfos
           key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
 
   engine:
