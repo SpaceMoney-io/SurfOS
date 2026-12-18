@@ -700,7 +700,10 @@ pub fn launch_urls(fallback: bool, notice: &str, urls: &[String]) -> Vec<String>
     if urls.is_empty() {
         return vec![notice.to_string()];
     }
-    if urls.iter().any(|url| url.contains("start.html") || url.contains("fallback.html")) {
+    if urls
+        .iter()
+        .any(|url| url.contains("start.html") || url.contains("fallback.html"))
+    {
         return urls.to_vec();
     }
     let mut out = vec![notice.to_string()];
