@@ -72,16 +72,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-tar -xJf "$tarball" -C "$work"
 src="$work/$source_dir"
-test -d "$src"
-cp -a "$root/browser/overlay/browser/branding/surfos" "$src/browser/branding/surfos"
-cp -a "$root/browser/overlay/browser/extensions/surfos" "$src/browser/extensions/surfos"
-cp "$root/browser/mozconfig" "$src/surfos.mozconfig"
-while IFS= read -r patch; do
-    [[ -z "$patch" || "$patch" == \#* ]] && continue
-    patch -p1 --fuzz=0 --forward --batch -d "$src" < "$root/browser/patches/$patch"
-done < "$root/browser/patches/series"
+if [[ -d "$src/obj-surfos" && -f "$src/browser/moz.configure" ]] && grep -q 'MOZ_APP_VENDOR", "SurfOS"' "$src/browser/moz.configure"; then
+    echo "reusing patched ESR tree at $src"
+else
+    tar -xJf "$tarball" -C "$work"
+    test -d "$src"
+    cp -a "$root/browser/overlay/browser/branding/surfos" "$src/browser/branding/surfos"
+    cp -a "$root/browser/overlay/browser/extensions/surfos" "$src/browser/extensions/surfos"
+    cp "$root/browser/mozconfig" "$src/surfos.mozconfig"
+    while IFS= read -r patch; do
+        [[ -z "$patch" || "$patch" == \#* ]] && continue
+        patch -p1 --fuzz=0 --forward --batch -d "$src" < "$root/browser/patches/$patch"
+    done < "$root/browser/patches/series"
+fi
 
 grep -q 'MOZ_APP_VENDOR", "SurfOS"' "$src/browser/moz.configure"
 grep -q 'MOZ_SERVICES_HEALTHREPORT", False' "$src/browser/moz.configure"

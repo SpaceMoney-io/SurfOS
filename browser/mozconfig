@@ -21,4 +21,4 @@ ac_add_options --with-unsigned-addon-scopes=app,system
 # after it installs the pinned WASI sysroot.
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-surfos
 mk_add_options MOZ_MAKE_FLAGS="-j2"
-mk_add_options AUTOCLOBBER=1
+mk_add_options AUTOCLOBBER=0

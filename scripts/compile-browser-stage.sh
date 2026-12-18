@@ -87,8 +87,10 @@ if ! echo 'int main(){return 0;}' | "$host_cxx" -std=gnu++20 --target=wasm32-was
     exit 1
 fi
 rm -f /tmp/surfos-wasi-cxx.wasm
-printf 'ac_add_options --with-wasi-sysroot=%s\n' "$wasi_sysroot" >> "$src/surfos.mozconfig"
-if [[ -n "${LIBCLANG_PATH:-}" ]]; then
+if ! grep -q -- '--with-wasi-sysroot=' "$src/surfos.mozconfig"; then
+    printf 'ac_add_options --with-wasi-sysroot=%s\n' "$wasi_sysroot" >> "$src/surfos.mozconfig"
+fi
+if [[ -n "${LIBCLANG_PATH:-}" ]] && ! grep -q -- '--with-libclang-path=' "$src/surfos.mozconfig"; then
     printf 'ac_add_options --with-libclang-path=%s\n' "$LIBCLANG_PATH" >> "$src/surfos.mozconfig"
 fi
 echo '#include <string.h>' | "$host_cxx" --target=wasm32-wasip1 --sysroot="$wasi_sysroot" -c -x c++ - -o /tmp/surfos-wasi-check.o
@@ -116,6 +118,7 @@ if [[ "$stage_count" -gt 0 ]]; then
 for stage in $(seq 1 "$stage_count"); do
     echo "compile stage ${stage}"
     stage_log="$work/mach-stage-${stage}.log"
+    : >"$stage_log"
     set +e
     timeout --signal=TERM --kill-after=30s "${slice_minutes}m" ./mach build >"$stage_log" 2>&1 &
     mach_pid=$!

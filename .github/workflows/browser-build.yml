@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     steps:
       - uses: actions/checkout@v4
 
@@ -92,7 +92,7 @@ jobs:
           MOZBUILD_STATE_PATH: /mnt/mozbuild
           CARGO_BUILD_JOBS: "1"
           SURFOS_ONE_SLICE: "1"
-          SURFOS_SLICE_MINUTES: "10"
+          SURFOS_SLICE_MINUTES: "15"
         run: |
           set -euo pipefail
           sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
