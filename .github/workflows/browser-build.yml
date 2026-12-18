@@ -34,11 +34,16 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/* || true
           df -h
 
+      - name: Prepare the extra disk
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+
       - name: Restore the previous slice
         uses: actions/cache/restore@v4
         with:
           path: |
-            /mnt/sccache
             /mnt/mozbuild
             /mnt/esr-cache
             /mnt/surfos-browser-build/firefox-*/obj-surfos
@@ -126,7 +131,6 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            /mnt/sccache
             /mnt/mozbuild
             /mnt/esr-cache
             /mnt/surfos-browser-build/firefox-*/obj-surfos
