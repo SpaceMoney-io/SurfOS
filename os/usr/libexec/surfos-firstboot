@@ -3,10 +3,7 @@
 set -euo pipefail
 
 if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdline 2>/dev/null; then
-    report() {
-        printf '%s\n' "$*" > /dev/ttyS0 || true
-        printf '%s\n' "$*" > /dev/tty0 || true
-    }
+    report() { printf '%s\n' "$*" > /dev/ttyS0 || true; }
     ok=1
     mode="$(getenforce 2>/dev/null || true)"
     report "getenforce=${mode}"

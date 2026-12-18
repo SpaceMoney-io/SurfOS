@@ -58,6 +58,25 @@ jobs:
           SURFOS_USB_ARTIFACTS: /opt/cursor/artifacts/surfos-usb
         run: |
           set -euo pipefail
+          mkdir -p out/ovmf
+          # The runner's Secure Boot OVMF faults while loading this signed
+          # GRUB. Fedora's firmware is the one that matches the signed shim.
+          sudo podman run --rm -v "$PWD/out/ovmf:/out" quay.io/fedora/fedora:42 \
+            bash -c 'dnf -y install edk2-ovmf && cp -a /usr/share/edk2/ovmf/. /out/'
+          sudo chmod -R a+rX out/ovmf
+          code="$(find out/ovmf -name 'OVMF_CODE*secboot*.fd' -print -quit || true)"
+          vars="$(find out/ovmf -name 'OVMF_VARS*secboot*.fd' -print -quit || true)"
+          if [[ -z "$code" || -z "$vars" ]]; then
+            qcode="$(find out/ovmf -name 'OVMF_CODE*secboot*.qcow2' -print -quit)"
+            qvars="$(find out/ovmf -name 'OVMF_VARS*secboot*.qcow2' -print -quit)"
+            qemu-img convert -f qcow2 -O raw "$qcode" out/ovmf/code.fd
+            qemu-img convert -f qcow2 -O raw "$qvars" out/ovmf/vars.fd
+            code="out/ovmf/code.fd"
+            vars="out/ovmf/vars.fd"
+          fi
+          export SURFOS_OVMF_CODE="$PWD/$code"
+          export SURFOS_OVMF_VARS="$PWD/$vars"
+          echo "secure boot firmware: $SURFOS_OVMF_CODE"
           umask 077
           passphrase="$(openssl rand -hex 16)"
           export SURFOS_INSTALL_PASSPHRASE="$passphrase"

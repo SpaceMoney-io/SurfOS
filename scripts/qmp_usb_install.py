@@ -160,6 +160,10 @@ def firmware(kind: str) -> tuple[Path, Path] | None:
             ("/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
         ],
         "uefi-sb": [
+            (
+                os.environ.get("SURFOS_OVMF_CODE", ""),
+                os.environ.get("SURFOS_OVMF_VARS", ""),
+            ),
             ("/usr/share/OVMF/OVMF_CODE_4M.ms.fd", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd"),
             ("/usr/share/OVMF/OVMF_CODE.secboot.fd", "/usr/share/OVMF/OVMF_VARS.secboot.fd"),
         ],
@@ -345,7 +349,7 @@ def main() -> None:
                 raise SystemExit(f"installed system failed the first-boot check\n{tail}")
             logged_in = b"fedora login:" in chunk or b"Authorized use only" in chunk
             if b"SURFOS-BOOT-OK" in chunk and logged_in:
-                time.sleep(8)
+                time.sleep(12)
                 shot(client, args.work, args.shots, f"{args.name}-first-boot")
                 print_boot_checks(serial.read_bytes()[install_at:])
                 require_boot_checks(serial.read_bytes()[install_at:])
