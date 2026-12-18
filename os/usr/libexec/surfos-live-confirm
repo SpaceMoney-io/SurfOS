@@ -516,10 +516,10 @@ EOF
     if [[ -n "${scratch_mnt:-}" ]]; then
         umount -l "$scratch_mnt" || true
     fi
-    umount /mnt/sysroot/boot/efi
-    umount /mnt/sysroot/boot
-    umount /mnt/sysroot
-    cryptsetup close surfos-root
+    umount /mnt/sysroot/boot/efi || say "The EFI partition is still mounted."
+    umount /mnt/sysroot/boot || say "The boot partition is still mounted."
+    umount /mnt/sysroot || say "The root filesystem is still mounted."
+    cryptsetup close surfos-root || say "The encrypted disk is still open."
     sync
     # The unpack partition is no longer mounted. Removing it can fail while
     # the kernel still holds the disk, and the installed system boots either way.
