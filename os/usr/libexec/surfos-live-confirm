@@ -393,6 +393,7 @@ EOF
         --karg "rd.luks.options=discard"
         --karg "console=tty0"
         --karg "console=ttyS0,115200"
+        --karg "systemd.gpt_auto=0"
     )
     if bootc install to-filesystem --help 2>&1 | grep -q -- '--skip-finalize'; then
         bootc_args+=(--skip-finalize)
@@ -418,6 +419,29 @@ EOF
     [[ -d "$deploy" && -d "${deploy}/etc" ]] || { say "The bootc deployment is missing."; exit 1; }
     [[ -n "$origin" && -f "$origin" ]] || { say "The bootc origin is missing."; exit 1; }
     say "Image origin: $(tr '\n' ' ' < "$origin")"
+    # The EFI partition is FAT and cannot store a label per file. Mounting it
+    # with one context keeps /boot/efi from showing up as unlabeled.
+    fstab="${deploy}/etc/fstab"
+    esp_uuid="$(blkid -s UUID -o value "$esp")"
+    efi_opts="umask=0077,shortname=winnt,context=system_u:object_r:boot_t:s0"
+    if [[ -f "$fstab" ]] && grep -q '[[:space:]]/boot/efi[[:space:]]' "$fstab"; then
+        python3 - "$fstab" "$efi_opts" <<'PY'
+import sys
+path, opts = sys.argv[1:]
+lines = open(path, encoding="utf-8").read().splitlines()
+out = []
+for line in lines:
+    parts = line.split()
+    if len(parts) >= 4 and parts[1] == "/boot/efi" and not line.lstrip().startswith("#"):
+        if "context=" not in parts[3]:
+            parts[3] = parts[3] + ",context=system_u:object_r:boot_t:s0"
+        line = " ".join(parts)
+    out.append(line)
+open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
+PY
+    else
+        printf 'UUID=%s /boot/efi vfat %s 0 2\n' "$esp_uuid" "$efi_opts" >> "$fstab"
+    fi
     prefix="${image_ref%%:*}"
     if ! grep -q "$prefix" "$origin"; then
         say "The signed image ref is missing."
