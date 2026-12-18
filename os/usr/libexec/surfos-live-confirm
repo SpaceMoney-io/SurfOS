@@ -134,6 +134,23 @@ fi
 
 say "SurfOS installer"
 say "This boot does not need a network."
+if [[ -z "${SURFOS_SYS_BLOCK:-}" && -d /run/systemd/system ]]; then
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        systemctl is-active --quiet usbguard.service && break
+        sleep 1
+    done
+    if systemctl is-active --quiet usbguard.service; then
+        say "usbguard=active"
+    else
+        say "usbguard=failed"
+    fi
+    systemctl status usbguard.service --no-pager -l 2>&1 | while IFS= read -r line; do
+        say "$line"
+    done || true
+    journalctl -u usbguard.service -b --no-pager -n 30 2>&1 | while IFS= read -r line; do
+        say "$line"
+    done || true
+fi
 if [[ ${#names[@]} -eq 0 ]]; then
     say "No internal disk was found."
     exit 1

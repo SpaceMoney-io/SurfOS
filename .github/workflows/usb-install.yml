@@ -88,7 +88,7 @@ jobs:
           export SURFOS_ISO_FIRMWARE=uefi-sb
           export SURFOS_ISO_SHOT=installer-uefi-secureboot
           scripts/qemu-iso-install.sh
-          export SURFOS_CI_INSTALL=0
+          export SURFOS_CI_INSTALL=1
           export SURFOS_ISO_FIRMWARE=bios
           export SURFOS_ISO_SHOT=installer-bios
           scripts/qemu-iso-install.sh

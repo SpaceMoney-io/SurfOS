@@ -1,0 +1,5 @@
+NAME="SurfOS"
+PRETTY_NAME="SurfOS"
+ID=fedora
+ID_LIKE=fedora
+VERSION_ID=42

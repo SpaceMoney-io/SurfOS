@@ -294,7 +294,11 @@ def main() -> None:
         deadline = time.time() + args.banner_seconds
         seen = False
         while time.time() < deadline:
-            if b"SurfOS installer" in serial.read_bytes():
+            text = serial.read_bytes()
+            if b"usbguard=failed" in text:
+                tail = text[-4000:].decode("utf-8", "replace")
+                raise SystemExit(f"{args.name} usbguard failed on the live installer\n{tail}")
+            if b"SurfOS installer" in text and b"usbguard=active" in text:
                 seen = True
                 break
             time.sleep(2)
@@ -303,6 +307,11 @@ def main() -> None:
             raise SystemExit(f"{args.name} did not reach the installer\n{tail}")
         time.sleep(2)
         shot(client, args.work, args.shots, args.name)
+        print("live usbguard:")
+        for raw in serial.read_bytes().splitlines():
+            line = raw.decode("utf-8", "replace")
+            if "usbguard" in line.lower() or line.startswith("usbguard="):
+                print(line)
         if not args.ci_install:
             return
         deadline = time.time() + args.install_seconds
@@ -347,7 +356,7 @@ def main() -> None:
                 print_boot_checks(chunk)
                 tail = chunk[-4000:].decode("utf-8", "replace")
                 raise SystemExit(f"installed system failed the first-boot check\n{tail}")
-            logged_in = b"fedora login:" in chunk or b"Authorized use only" in chunk
+            logged_in = b"surfos login:" in chunk
             if b"SURFOS-BOOT-OK" in chunk and logged_in:
                 time.sleep(12)
                 shot(client, args.work, args.shots, f"{args.name}-first-boot")

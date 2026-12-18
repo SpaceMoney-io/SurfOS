@@ -96,7 +96,8 @@ COPY os/ci-screens /tmp/ci-screens
 
 RUN --mount=type=secret,id=surfos-pass,required=false \
     printf '1\n' > /usr/share/surfos/telemetry-disabled \
-    && mkdir -p /usr/lib/surfos /var/lib/surfos/breakwater /var/lib/surfos/tide /etc/usbguard/rules.d \
+    && mkdir -p /usr/lib/surfos /var/lib/surfos/breakwater /var/lib/surfos/tide /etc/usbguard/rules.d /var/log/usbguard \
+    && chmod 0700 /var/log/usbguard \
     && getent group surfos >/dev/null || groupadd --system surfos \
     && if [ -s /run/secrets/surfos-pass ]; then \
          useradd --create-home --groups surfos --shell /bin/bash surfer \

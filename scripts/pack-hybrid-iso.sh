@@ -62,7 +62,7 @@ cp -a "$stage/vmlinuz" "$stage/iso/images/vmlinuz"
 cp -a "$stage/initrd.img" "$stage/iso/images/initrd.img"
 cp -a "$stage/shimx64.efi" "$stage/iso/EFI/BOOT/BOOTX64.EFI"
 
-live_opts="root=live:CDLABEL=SURFOS rd.live.image rd.live.overlay.overlayfs=1 rd.live.overlay.nouserconfirmprompt systemd.gpt_auto=0 systemd.unit=multi-user.target plymouth.enable=0 enforcing=0 console=ttyS0,115200 console=tty0 surfos.live"
+live_opts="root=live:CDLABEL=SURFOS rd.live.image rd.live.overlay.overlayfs=1 rd.live.overlay.nouserconfirmprompt systemd.gpt_auto=0 systemd.unit=multi-user.target plymouth.enable=0 enforcing=0 audit=1 console=ttyS0,115200 console=tty0 surfos.live"
 # BIOS GRUB uses linux/initrd. The signed EFI GRUB must use linuxefi so the
 # Secure Boot firmware can hand the signed kernel a clean memory map.
 cat > "$stage/grub-bios.cfg" <<EOF
