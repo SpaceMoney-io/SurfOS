@@ -7,7 +7,12 @@ on:
 jobs:
   compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
 
@@ -18,21 +23,25 @@ jobs:
             /usr/local/share/powershell /usr/share/swift /usr/local/julia* \
             /usr/share/miniconda /opt/hostedtoolcache /usr/local/share/chromium \
             /usr/local/share/vcpkg /usr/local/.ghcup /usr/share/kotlinc \
-            /usr/local/share/boost /usr/local/graalvm || true
+            /usr/local/share/boost /usr/local/graalvm /usr/local/lib/node_modules \
+            /opt/microsoft /usr/share/php /usr/local/share/phantomjs || true
           sudo docker system prune -af || true
           sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/* || true
           df -h
 
-      - uses: actions/cache@v4
+      - name: Restore the previous slice
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.cache/sccache
-            ~/.cache/surfos-esr
-            ~/.mozbuild
-          key: browser-sccache-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series') }}-${{ github.run_id }}
+            /mnt/sccache
+            /mnt/mozbuild
+            /mnt/esr-cache
+            /mnt/surfos-browser-build
+          key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
           restore-keys: |
-            browser-sccache-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series') }}-
-            browser-sccache-
+            browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
+            browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-
 
       - name: Install the compile toolchain
         run: |
@@ -63,18 +72,22 @@ jobs:
           fi
           free -h
 
-      - name: Compile, hash, and sign
+      - name: Compile one slice
         env:
           SURFOS_SIGNING_KEY: ${{ secrets.SURFOS_SIGNING_KEY }}
           SURFOS_ENGINE_OUT: ${{ github.workspace }}/browser/engine
           SURFOS_BROWSER_WORK: /mnt/surfos-browser-build
+          SURFOS_ESR_CACHE: /mnt/esr-cache
           SCCACHE_DIR: /mnt/sccache
+          SCCACHE_CACHE_SIZE: 2G
           MOZBUILD_STATE_PATH: /mnt/mozbuild
           CARGO_BUILD_JOBS: "1"
+          SURFOS_ONE_SLICE: "1"
+          SURFOS_SLICE_MINUTES: "10"
         run: |
           set -euo pipefail
-          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild
-          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild
+          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
           df -h / /mnt
           # shellcheck disable=SC1090
           source "$HOME/.cargo/env"
@@ -84,7 +97,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: surfos-browser-compile-log
+          name: surfos-browser-compile-log-${{ matrix.slice }}
           path: /mnt/surfos-browser-build/mach-*.log
           if-no-files-found: ignore
           retention-days: 7
@@ -99,5 +112,37 @@ jobs:
             browser/engine/SHA256SUMS
             browser/engine/engine.sig
             browser/engine/engine.pub
-          if-no-files-found: error
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 14
+
+      - name: Save this slice
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /mnt/sccache
+            /mnt/mozbuild
+            /mnt/esr-cache
+            /mnt/surfos-browser-build
+          key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
+
+  engine:
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the signed engine
+        uses: actions/download-artifact@v4
+        with:
+          name: surfos-browser-engine
+          path: browser/engine
+      - name: Check the pin
+        run: |
+          set -euo pipefail
+          test -s browser/engine/surfos-browser.tar.xz
+          test -s browser/engine/SHA256SUMS
+          test -s browser/engine/engine.sig
+          cd browser/engine
+          sha256sum -c SHA256SUMS

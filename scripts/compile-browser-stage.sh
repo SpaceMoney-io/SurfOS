@@ -42,6 +42,8 @@ else
 fi
 export CC="${CC:-sccache $host_cc}"
 export CXX="${CXX:-sccache $host_cxx}"
+export CFLAGS="${CFLAGS:-} -g0"
+export CXXFLAGS="${CXXFLAGS:-} -g0"
 
 "$root/scripts/build-browser.sh"
 src="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
@@ -99,11 +101,23 @@ if [[ ! -x ./mach ]]; then
 fi
 obj="$src/obj-surfos/dist/bin"
 produced=0
-for stage in 1 2 3 4 5 6; do
+slice_minutes="${SURFOS_SLICE_MINUTES:-12}"
+if [[ "${SURFOS_ONE_SLICE:-0}" == 1 ]]; then
+    stage_count=1
+else
+    stage_count=6
+fi
+if [[ -x "$obj/surfos-browser" ]]; then
+    echo "compiled binary already present"
+    produced=1
+    stage_count=0
+fi
+if [[ "$stage_count" -gt 0 ]]; then
+for stage in $(seq 1 "$stage_count"); do
     echo "compile stage ${stage}"
     stage_log="$work/mach-stage-${stage}.log"
     set +e
-    timeout --signal=TERM --kill-after=60s 45m ./mach build >"$stage_log" 2>&1 &
+    timeout --signal=TERM --kill-after=30s "${slice_minutes}m" ./mach build >"$stage_log" 2>&1 &
     mach_pid=$!
     while kill -0 "$mach_pid" 2>/dev/null; do
         echo "stage ${stage} still building $(date -u +%H:%M:%S) log=$(wc -l <"$stage_log" 2>/dev/null || echo 0)"
@@ -126,12 +140,17 @@ for stage in 1 2 3 4 5 6; do
     fi
     echo "stage ${stage} paused; sccache keeps objects for the next slice"
 done
+fi
 
 if command -v sccache >/dev/null 2>&1; then
     sccache --show-stats || true
 fi
 
 if [[ "$produced" != 1 ]]; then
+    if [[ "${SURFOS_ONE_SLICE:-0}" == 1 ]]; then
+        echo "slice finished; compiled binary is not ready" >&2
+        exit 0
+    fi
     echo "compiled binary is not ready; rerun this workflow to resume from sccache" >&2
     exit 2
 fi

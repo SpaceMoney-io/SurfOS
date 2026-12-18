@@ -22,16 +22,7 @@ pub const FALLBACK_PATHS: &[&str] = &[
     "/usr/bin/firefox",
     "/usr/lib64/firefox/firefox",
 ];
-pub const FALLBACK_CHROME: &str = r#"
-#nav-bar::before {
-  content: "FALLBACK MODE — Firefox ESR from the distribution package, with SurfOS policies. This is not the SurfOS Browser build.";
-  display: block;
-  background: #d4784e;
-  color: #1c2428;
-  font-weight: 700;
-  padding: 8px 12px;
-}
-"#;
+pub const START_PAGE: &str = "file:///usr/share/surfos/browser/source/start.html";
 pub const BROWSER_LIMIT: &str = "\
 No browser is perfectly safe. A page can still attack the engine, and a sandbox escape can reach the user. \
 Disposable windows drop that window's profile when they close. They do not make a risky page safe. \
@@ -709,7 +700,7 @@ pub fn launch_urls(fallback: bool, notice: &str, urls: &[String]) -> Vec<String>
     if urls.is_empty() {
         return vec![notice.to_string()];
     }
-    if urls.iter().any(|url| url.contains("fallback.html")) {
+    if urls.iter().any(|url| url.contains("start.html") || url.contains("fallback.html")) {
         return urls.to_vec();
     }
     let mut out = vec![notice.to_string()];
@@ -751,17 +742,23 @@ pub fn prepare_session(session: &Path, css: &str, fallback: bool) -> Result<(), 
     let chrome = session.join("profile/chrome");
     fs::create_dir_all(&chrome).map_err(|_| LaunchError::Io)?;
     fs::create_dir_all(session.join("Downloads")).map_err(|_| LaunchError::Io)?;
-    let mut sheet = css.to_string();
-    if fallback {
-        if !sheet.ends_with('\n') {
-            sheet.push('\n');
-        }
-        sheet.push_str(FALLBACK_CHROME);
-    }
-    fs::write(chrome.join("userChrome.css"), sheet).map_err(|_| LaunchError::Io)?;
+    let _ = fallback;
+    fs::write(chrome.join("userChrome.css"), css).map_err(|_| LaunchError::Io)?;
     fs::write(
         session.join("profile/user.js"),
-        "user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\n",
+        format!(
+            "user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\n\
+user_pref(\"browser.startup.homepage\", \"{START_PAGE}\");\n\
+user_pref(\"browser.startup.page\", 1);\n\
+user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");\n\
+user_pref(\"startup.homepage_welcome_url\", \"\");\n\
+user_pref(\"startup.homepage_override_url\", \"\");\n\
+user_pref(\"browser.aboutwelcome.enabled\", false);\n\
+user_pref(\"browser.newtabpage.enabled\", false);\n\
+user_pref(\"browser.shell.checkDefaultBrowser\", false);\n\
+user_pref(\"termsofuse.bypassNotification\", true);\n\
+user_pref(\"datareporting.policy.dataSubmissionPolicyBypassNotification\", true);\n"
+        ),
     )
     .map_err(|_| LaunchError::Io)?;
     Ok(())
@@ -1048,7 +1045,10 @@ mod tests {
         let session = dir.path().join("thrown");
         prepare_session(&session, "body { color: #00E5FF; }", true).unwrap();
         let sheet = fs::read_to_string(session.join("profile/chrome/userChrome.css")).unwrap();
-        assert!(sheet.contains("FALLBACK MODE"));
+        assert!(!sheet.contains("Firefox"));
+        let prefs = fs::read_to_string(session.join("profile/user.js")).unwrap();
+        assert!(prefs.contains("termsofuse.bypassNotification"));
+        assert!(prefs.contains("start.html"));
         destroy_session(&session).unwrap();
         assert!(!session.exists());
         assert!(destroy_session(Path::new("/")).is_err());

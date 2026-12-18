@@ -196,9 +196,14 @@ def main() -> int:
     night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
     if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
         errors.append("Nightwave browser theme is incomplete")
+    start = (ROOT / "browser/start.html").read_text(encoding="utf-8")
+    if "SURFOS" not in start or "d4784e" not in start:
+        errors.append("SurfOS start page is missing its splash")
+    if "Firefox" in start or "Mozilla" in start:
+        errors.append("SurfOS start page shows an upstream name")
     fallback = (ROOT / "browser/fallback.html").read_text(encoding="utf-8")
-    if "Fallback mode" not in fallback:
-        errors.append("fallback page is missing its label")
+    if "start.html" not in fallback or "Firefox" in fallback or "Mozilla" in fallback:
+        errors.append("fallback page still shows an upstream name")
     engine_lock = (ROOT / "browser/engine.lock").read_text(encoding="utf-8")
     if 'mode = "fallback"' not in engine_lock and "sha256" not in engine_lock:
         errors.append("engine lock has neither a fallback mode nor a pin")

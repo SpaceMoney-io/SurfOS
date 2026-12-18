@@ -15,6 +15,12 @@
     "DisplayBookmarksToolbar": true,
     "OverrideFirstRunPage": "",
     "OverridePostUpdatePage": "",
+    "SkipTermsOfUse": true,
+    "Homepage": {
+      "URL": "file:///usr/share/surfos/browser/source/start.html",
+      "Locked": true,
+      "StartPage": "homepage"
+    },
     "HTTPSOnlyMode": "force_enabled",
     "DNSOverHTTPS": {
       "Enabled": true,
@@ -139,7 +145,17 @@
       "toolkit.legacyUserProfileCustomizations.stylesheets": {"Value": true, "Status": "locked"},
       "privacy.partition.network_state": {"Value": true, "Status": "locked"},
       "browser.sessionstore.privacy_level": {"Value": 2, "Status": "locked"},
-      "xpinstall.signatures.required": {"Value": true, "Status": "locked"}
+      "xpinstall.signatures.required": {"Value": true, "Status": "locked"},
+      "browser.startup.homepage": {"Value": "file:///usr/share/surfos/browser/source/start.html", "Status": "locked"},
+      "browser.startup.page": {"Value": 1, "Status": "locked"},
+      "browser.startup.homepage_override.mstone": {"Value": "ignore", "Status": "locked"},
+      "startup.homepage_welcome_url": {"Value": "", "Status": "locked"},
+      "startup.homepage_override_url": {"Value": "", "Status": "locked"},
+      "browser.aboutwelcome.enabled": {"Value": false, "Status": "locked"},
+      "browser.newtabpage.enabled": {"Value": false, "Status": "locked"},
+      "browser.shell.checkDefaultBrowser": {"Value": false, "Status": "locked"},
+      "termsofuse.bypassNotification": {"Value": true, "Status": "locked"},
+      "datareporting.policy.dataSubmissionPolicyBypassNotification": {"Value": true, "Status": "locked"}
     }
   }
 }

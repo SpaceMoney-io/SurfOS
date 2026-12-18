@@ -125,7 +125,8 @@ are separate and still do not receive the browser tab from this sidebar.
 - Fedora's own repositories ship rapid-release Firefox, not ESR. Fallback
   mode installs Mozilla's `firefox-esr` RPM published for Fedora, and if that
   repository is unreachable it installs Fedora's `firefox` package. The window
-  is labeled fallback mode. The independent build comes from
+  shows the SurfOS start page. This document, not the window, is where that
+  package is named. The independent build comes from
   `.github/workflows/browser-build.yml`, which compiles the pinned ESR tree,
   caches sccache, slices the build into 45-minute stages, and publishes a
   tarball with a SHA-256 and an ed25519 signature. The image uses that

@@ -148,7 +148,7 @@ fn main() -> ExitCode {
         engine: engine_path,
         urls: launch_urls(
             fallback,
-            &format!("file://{}", cli.share.join("fallback.html").display()),
+            &format!("file://{}", cli.share.join("start.html").display()),
             &cli.urls,
         ),
     };
