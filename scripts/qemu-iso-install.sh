@@ -4,10 +4,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-iso="${1:-}"
-if [[ -z "$iso" ]]; then
-    iso="$(find "$root/out" -name '*.iso' -print -quit || true)"
-fi
+iso="${1:-$root/out/surfos.iso}"
 if [[ -z "$iso" || ! -f "$iso" ]]; then
     echo "No installer ISO. Run scripts/build-iso.sh first." >&2
     exit 1
