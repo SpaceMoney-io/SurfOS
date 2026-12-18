@@ -62,8 +62,10 @@ cp -a "$stage/vmlinuz" "$stage/iso/images/vmlinuz"
 cp -a "$stage/initrd.img" "$stage/iso/images/initrd.img"
 cp -a "$stage/shimx64.efi" "$stage/iso/EFI/BOOT/BOOTX64.EFI"
 
-live_opts="root=live:CDLABEL=SURFOS rd.live.image rd.live.overlay.overlayfs=1 rd.live.overlay.nouserconfirmprompt systemd.gpt_auto=0 systemd.unit=multi-user.target plymouth.enable=0 enforcing=0 console=tty0 console=ttyS0,115200 surfos.live"
-cat > "$stage/grub.cfg" <<EOF
+live_opts="root=live:CDLABEL=SURFOS rd.live.image rd.live.overlay.overlayfs=1 rd.live.overlay.nouserconfirmprompt systemd.gpt_auto=0 systemd.unit=multi-user.target plymouth.enable=0 enforcing=0 console=ttyS0,115200 console=tty0 surfos.live"
+# BIOS GRUB uses linux/initrd. The signed EFI GRUB must use linuxefi so the
+# Secure Boot firmware can hand the signed kernel a clean memory map.
+cat > "$stage/grub-bios.cfg" <<EOF
 search --label --set=root SURFOS
 set timeout=5
 set default=0
@@ -72,7 +74,16 @@ menuentry "Install SurfOS" {
   initrd /images/initrd.img
 }
 EOF
-cp -a "$stage/grub.cfg" "$stage/iso/boot/grub/grub.cfg"
+cat > "$stage/grub.cfg" <<EOF
+search --label --set=root SURFOS
+set timeout=5
+set default=0
+menuentry "Install SurfOS" {
+  linuxefi /images/vmlinuz ${live_opts}
+  initrdefi /images/initrd.img
+}
+EOF
+cp -a "$stage/grub-bios.cfg" "$stage/iso/boot/grub/grub.cfg"
 mkdir -p "$stage/iso/EFI/fedora"
 cp -a "$stage/grub.cfg" "$stage/iso/EFI/BOOT/grub.cfg"
 cp -a "$stage/grub.cfg" "$stage/iso/EFI/fedora/grub.cfg"
@@ -95,7 +106,7 @@ mmd -i "$stage/efi.img" ::/EFI/BOOT
 mmd -i "$stage/efi.img" ::/EFI/fedora
 mcopy -i "$stage/efi.img" "$stage/shimx64.efi" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$stage/efi.img" "$stage/grubx64.efi" ::/EFI/BOOT/grubx64.efi
-mcopy -i "$stage/efi.img" "$stage/grubx64.efi" ::/EFI/fedora/gcdx64.efi
+mcopy -i "$stage/efi.img" "$stage/grubx64.efi" ::/EFI/fedora/grubx64.efi
 if [[ -f "$stage/mmx64.efi" ]]; then
     mcopy -i "$stage/efi.img" "$stage/mmx64.efi" ::/EFI/BOOT/mmx64.efi
 fi
@@ -127,6 +138,35 @@ xorriso -as mkisofs \
     -isohybrid-gpt-basdat \
     -o "$iso" \
     "$stage/iso"
+
+python3 - "$stage/shimx64.efi" "$stage/grubx64.efi" <<'PY'
+import sys
+from pathlib import Path
+
+def authenticode(path: Path) -> bool:
+    data = path.read_bytes()
+    if data[:2] != b"MZ" or len(data) < 0x40:
+        return False
+    pe = int.from_bytes(data[0x3C:0x40], "little")
+    if data[pe:pe + 4] != b"PE\0\0":
+        return False
+    magic = int.from_bytes(data[pe + 24:pe + 26], "little")
+    if magic == 0x20B:
+        directory = pe + 24 + 112
+    elif magic == 0x10B:
+        directory = pe + 24 + 96
+    else:
+        return False
+    security = directory + 4 * 8
+    size = int.from_bytes(data[security + 4:security + 8], "little")
+    return size > 0
+
+for name in sys.argv[1:]:
+    blob = Path(name)
+    if not authenticode(blob):
+        raise SystemExit(f"{blob.name} has no Authenticode signature")
+    print(f"signed: {blob.name}")
+PY
 
 python3 - "$iso" <<'PY'
 import sys

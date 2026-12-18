@@ -16,19 +16,40 @@ dracut --force --no-hostonly --add dmsquash-live \
     --kver "$kver" /stage/initrd.img
 cp -a "/usr/lib/modules/${kver}/vmlinuz" /stage/vmlinuz
 
-copy_named() {
+# Shim loads grubx64.efi and checks its signature. gcdx64.efi is the CD-only
+# image; using it as the second stage page-faults the Secure Boot firmware.
+signed_efi() {
+    local name="$1" path
+    local candidates=(
+        "/boot/efi/EFI/fedora/${name}"
+        "/boot/efi/EFI/BOOT/${name}"
+        "/usr/share/shim/${name}"
+        "/usr/share/shim/x64/${name}"
+        "/usr/lib/shim/${name}"
+        "/usr/lib/grub/x86_64-efi/${name}"
+    )
+    for path in "${candidates[@]}"; do
+        if [[ -f "$path" ]]; then
+            printf '%s\n' "$path"
+            return 0
+        fi
+    done
+    find /usr /boot -name "$name" -type f -print -quit
+}
+
+copy_signed() {
     local name="$1" dest="$2" path
-    path="$(find /usr /boot -name "$name" -type f -print -quit)"
-    if [[ -z "$path" ]]; then
-        echo "missing ${name}" >&2
+    path="$(signed_efi "$name")"
+    if [[ -z "$path" || ! -f "$path" ]]; then
+        echo "missing signed ${name}" >&2
         exit 1
     fi
+    echo "boot file ${name} from ${path}"
     cp -a "$path" "$dest"
 }
 
-copy_named shimx64.efi /stage/shimx64.efi
-copy_named gcdx64.efi /stage/grubx64.efi
-mm="$(find /usr /boot -name mmx64.efi -type f -print -quit || true)"
-if [[ -n "$mm" ]]; then
+copy_signed shimx64.efi /stage/shimx64.efi
+copy_signed grubx64.efi /stage/grubx64.efi
+if mm="$(signed_efi mmx64.efi)" && [[ -n "$mm" && -f "$mm" ]]; then
     cp -a "$mm" /stage/mmx64.efi
 fi

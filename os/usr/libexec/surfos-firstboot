@@ -3,7 +3,10 @@
 set -euo pipefail
 
 if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdline 2>/dev/null; then
-    report() { printf '%s\n' "$*" > /dev/ttyS0 || true; }
+    report() {
+        printf '%s\n' "$*" > /dev/ttyS0 || true
+        printf '%s\n' "$*" > /dev/tty0 || true
+    }
     ok=1
     mode="$(getenforce 2>/dev/null || true)"
     report "getenforce=${mode}"
@@ -14,14 +17,20 @@ if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdlin
     unlabeled="$(find /usr /etc /boot -xdev -printf '%Z %p\n' 2>/dev/null | grep unlabeled_t | head -n 20 || true)"
     if [[ -n "$unlabeled" ]]; then
         report "$unlabeled"
+        report "unlabeled=fail"
         report "SURFOS-BOOT-FAIL unlabeled_t"
         ok=0
+    else
+        report "unlabeled=none"
     fi
     relabel="$(restorecon -n -r /usr /etc /boot 2>/dev/null | grep -E 'Would relabel|unlabeled_t' | head -n 40 || true)"
     if [[ -n "$relabel" ]]; then
         report "$relabel"
+        report "restorecon=fail"
         report "SURFOS-BOOT-FAIL restorecon"
         ok=0
+    else
+        report "restorecon=none"
     fi
     status="$(bootc status 2>&1 || true)"
     report "$status"
@@ -41,7 +50,10 @@ print("policy-enforcing" if enforcing else "policy-open")
 PY
 )" || policy_state="policy-open"
     report "policy=${policy_state}"
-    if ! printf '%s\n' "$status" | grep -q "$image_ref"; then
+    if printf '%s\n' "$status" | grep -q "$image_ref"; then
+        report "bootc-ref=${image_ref}"
+    else
+        report "bootc-ref=missing"
         report "SURFOS-BOOT-FAIL bootc-ref"
         ok=0
     fi

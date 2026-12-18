@@ -391,10 +391,17 @@ EOF
         --karg "root=UUID=${root_uuid}"
         --karg "rd.luks.uuid=${luks_uuid}"
         --karg "rd.luks.options=discard"
-        --karg "console=tty0"
-        --karg "console=ttyS0,115200"
         --karg "systemd.gpt_auto=0"
+        --karg "console=ttyS0,115200"
+        --karg "console=tty0"
     )
+    if [[ -f /usr/lib/surfos/ci-unattended ]]; then
+        bootc_args+=(
+            --karg "plymouth.enable=0"
+            --karg "nomodeset"
+            --karg "systemd.unit=multi-user.target"
+        )
+    fi
     if bootc install to-filesystem --help 2>&1 | grep -q -- '--skip-finalize'; then
         bootc_args+=(--skip-finalize)
     fi

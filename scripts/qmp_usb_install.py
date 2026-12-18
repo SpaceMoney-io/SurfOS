@@ -102,6 +102,42 @@ def connect(path: Path, deadline: float) -> Qmp:
     raise SystemExit("QMP socket did not come up")
 
 
+BOOT_MARKERS = (
+    "getenforce=Enforcing",
+    "unlabeled=none",
+    "restorecon=none",
+    "bootc-ref=ghcr.io/spacemoney-io/surfos",
+    "policy=policy-enforcing",
+    "SURFOS-BOOT-OK",
+)
+
+
+def print_boot_checks(chunk: bytes) -> None:
+    print("first-boot checks:")
+    for raw in chunk.splitlines():
+        line = raw.decode("utf-8", "replace")
+        if any(
+            token in line
+            for token in (
+                "getenforce=",
+                "unlabeled=",
+                "restorecon=",
+                "bootc-ref=",
+                "policy=",
+                "SURFOS-BOOT",
+                "image: ghcr.io/spacemoney-io/surfos",
+            )
+        ):
+            print(line)
+
+
+def require_boot_checks(chunk: bytes) -> None:
+    text = chunk.decode("utf-8", "replace")
+    missing = [marker for marker in BOOT_MARKERS if marker not in text]
+    if missing:
+        raise SystemExit("first-boot checks missing: " + ", ".join(missing))
+
+
 def shot(client: Qmp, work: Path, dest: Path, name: str) -> None:
     ppm = work / f"{name}.ppm"
     png = dest / f"{name}.png"
@@ -302,13 +338,17 @@ def main() -> None:
         while time.time() < deadline:
             text = serial.read_bytes()
             install_at = text.rfind(b"SURFOS-INSTALL-OK")
-            boot_at = text.rfind(b"SURFOS-BOOT-OK")
-            if b"SURFOS-BOOT-FAIL" in text or b"SURFOS-BOOTC-REF-MISSING" in text:
-                tail = text[-4000:].decode("utf-8", "replace")
+            chunk = text[install_at:] if install_at >= 0 else b""
+            if b"SURFOS-BOOT-FAIL" in chunk or b"SURFOS-BOOTC-REF-MISSING" in chunk:
+                print_boot_checks(chunk)
+                tail = chunk[-4000:].decode("utf-8", "replace")
                 raise SystemExit(f"installed system failed the first-boot check\n{tail}")
-            if boot_at > install_at:
-                time.sleep(3)
+            logged_in = b"fedora login:" in chunk or b"Authorized use only" in chunk
+            if b"SURFOS-BOOT-OK" in chunk and logged_in:
+                time.sleep(8)
                 shot(client, args.work, args.shots, f"{args.name}-first-boot")
+                print_boot_checks(serial.read_bytes()[install_at:])
+                require_boot_checks(serial.read_bytes()[install_at:])
                 return
             time.sleep(5)
         tail = serial.read_bytes()[-4000:].decode("utf-8", "replace")
