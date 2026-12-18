@@ -510,18 +510,22 @@ EOF
     sync
     if [[ ${#mounted_temps[@]} -gt 0 ]]; then
         for dest in "${mounted_temps[@]}"; do
-            umount "$dest" || true
+            umount -l "$dest" || true
         done
     fi
     if [[ -n "${scratch_mnt:-}" ]]; then
-        umount "$scratch_mnt" || true
+        umount -l "$scratch_mnt" || true
     fi
-    # Drop the unpack partition so the installed disk does not keep it.
-    sfdisk --delete "$disk" 5
     umount /mnt/sysroot/boot/efi
     umount /mnt/sysroot/boot
     umount /mnt/sysroot
     cryptsetup close surfos-root
+    sync
+    # The unpack partition is no longer mounted. Removing it can fail while
+    # the kernel still holds the disk, and the installed system boots either way.
+    if ! sfdisk --delete "$disk" 5; then
+        say "The scratch partition is still on the disk."
+    fi
     sync
     install_failed=0
     say "SURFOS-INSTALL-OK"
