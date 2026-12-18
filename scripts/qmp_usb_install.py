@@ -180,7 +180,9 @@ def main() -> None:
     qmp_path.unlink(missing_ok=True)
     if os.environ.get("SURFOS_REQUIRE_KVM") == "1" and not Path("/dev/kvm").exists():
         raise SystemExit("KVM is required and /dev/kvm is missing")
-    machine = ["-machine", "q35"]
+    # The Secure Boot firmware build faults unless SMM is on.
+    machine_type = "q35,smm=on" if args.firmware == "uefi-sb" else "q35"
+    machine = ["-machine", machine_type]
     if Path("/dev/kvm").exists():
         machine += ["-enable-kvm", "-cpu", "host"]
     else:
@@ -220,6 +222,8 @@ def main() -> None:
         code, vars_src = fw
         vars_dst = args.work / f"{args.name}.vars.fd"
         shutil.copyfile(vars_src, vars_dst)
+        if args.firmware == "uefi-sb":
+            cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
         cmd += [
             "-drive",
             f"if=pflash,format=raw,readonly=on,file={code}",
