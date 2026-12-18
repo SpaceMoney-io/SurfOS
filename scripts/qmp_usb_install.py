@@ -223,7 +223,12 @@ def main() -> None:
         vars_dst = args.work / f"{args.name}.vars.fd"
         shutil.copyfile(vars_src, vars_dst)
         if args.firmware == "uefi-sb":
-            cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+            cmd += [
+                "-global",
+                "driver=cfi.pflash01,property=secure,value=on",
+                "-global",
+                "ICH9-LPC.disable_s3=1",
+            ]
         cmd += [
             "-drive",
             f"if=pflash,format=raw,readonly=on,file={code}",
