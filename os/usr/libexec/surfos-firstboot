@@ -58,6 +58,12 @@ PY
         report "SURFOS-BOOT-FAIL policy"
         ok=0
     fi
+    boot_title="$(awk '$1 == "title" { $1 = ""; sub(/^ /, ""); print; exit }' /boot/loader/entries/*.conf 2>/dev/null || true)"
+    report "boot-title=${boot_title}"
+    if [[ "$boot_title" != "SurfOS" ]]; then
+        report "SURFOS-BOOT-FAIL boot-title"
+        ok=0
+    fi
     if [[ "$ok" == "1" ]]; then
         # QEMU's display keeps the firmware text until this console is written.
         if [[ -c /dev/tty0 ]]; then

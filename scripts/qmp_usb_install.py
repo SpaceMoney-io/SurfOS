@@ -108,6 +108,7 @@ BOOT_MARKERS = (
     "restorecon=none",
     "bootc-ref=ghcr.io/spacemoney-io/surfos",
     "policy=policy-enforcing",
+    "boot-title=SurfOS",
     "SURFOS-BOOT-OK",
 )
 
@@ -124,6 +125,7 @@ def print_boot_checks(chunk: bytes) -> None:
                 "restorecon=",
                 "bootc-ref=",
                 "policy=",
+                "boot-title=",
                 "SURFOS-BOOT",
                 "image: ghcr.io/spacemoney-io/surfos",
             )
@@ -136,6 +138,46 @@ def require_boot_checks(chunk: bytes) -> None:
     missing = [marker for marker in BOOT_MARKERS if marker not in text]
     if missing:
         raise SystemExit("first-boot checks missing: " + ", ".join(missing))
+
+
+def ocr_png(png: Path) -> str:
+    if shutil.which("tesseract") is None:
+        return ""
+    result = subprocess.run(
+        ["tesseract", str(png), "stdout", "--psm", "6"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout
+
+
+def capture_menu(
+    client: Qmp,
+    serial: Path,
+    work: Path,
+    shots: Path,
+    name: str,
+    expect: str,
+    reject: str,
+    seconds: float,
+) -> None:
+    deadline = time.time() + seconds
+    seen = ""
+    serial_from = len(serial.read_bytes())
+    while time.time() < deadline:
+        shot(client, work, shots, name)
+        png = shots / f"{name}.png"
+        fresh = serial.read_bytes()[serial_from:].decode("utf-8", "replace")
+        text = ocr_png(png) + "\n" + fresh
+        seen = text
+        if reject and reject in text:
+            raise SystemExit(f"{name} still shows {reject}\n{text[-2000:]}")
+        if expect in text:
+            print(f"{name}: found {expect}")
+            return
+        time.sleep(0.4)
+    raise SystemExit(f"{name} did not show {expect}\n{seen[-2000:]}")
 
 
 def shot(client: Qmp, work: Path, dest: Path, name: str) -> None:
@@ -291,6 +333,16 @@ def main() -> None:
     proc = subprocess.Popen(cmd)
     try:
         client = connect(qmp_path, time.time() + 30)
+        capture_menu(
+            client,
+            serial,
+            args.work,
+            args.shots,
+            f"{args.name}-usb-menu",
+            "Install SurfOS",
+            "Fedora Linux",
+            45,
+        )
         deadline = time.time() + args.banner_seconds
         seen = False
         while time.time() < deadline:
@@ -350,6 +402,16 @@ def main() -> None:
         if not removed:
             raise SystemExit(f"could not remove the installer USB\n{last_error}")
         client.command("system_reset")
+        capture_menu(
+            client,
+            serial,
+            args.work,
+            args.shots,
+            f"{args.name}-boot-menu",
+            "SurfOS",
+            "Fedora Linux",
+            90,
+        )
         deadline = time.time() + args.install_seconds
         while time.time() < deadline:
             text = serial.read_bytes()

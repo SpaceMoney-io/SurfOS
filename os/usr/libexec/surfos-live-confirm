@@ -523,6 +523,22 @@ PY
 
     entry="$(find /mnt/sysroot/boot/loader/entries -name '*.conf' -type f 2>/dev/null | head -n 1 || true)"
     [[ -n "$entry" ]] || { say "The bootloader entry is missing."; exit 1; }
+    # ostree writes the menu title from /usr/lib/os-release and appends
+    # the deployment index. The boot entry itself is not a signed binary.
+    for boot_entry in /mnt/sysroot/boot/loader/entries/*.conf; do
+        [[ -f "$boot_entry" ]] || continue
+        sed -i 's/^title .*/title SurfOS/' "$boot_entry"
+        boot_title="$(sed -n 's/^title //p' "$boot_entry" | head -n 1)"
+        say "boot-title=${boot_title}"
+    done
+    if command -v restorecon >/dev/null 2>&1; then
+        restorecon -R /mnt/sysroot/boot/loader/entries || true
+    fi
+    # The stock menu lasts one second. Leave it up long enough to read.
+    while IFS= read -r grub_cfg; do
+        [[ -n "$grub_cfg" ]] || continue
+        sed -i 's/^set timeout=.*/set timeout=8/' "$grub_cfg"
+    done < <(grep -Rsl '^set timeout=' /mnt/sysroot/boot 2>/dev/null || true)
     initrd_rel="$(awk '$1 == "initrd" { print $2; exit }' "$entry")"
     [[ -n "$initrd_rel" ]] || { say "The initramfs path is missing."; exit 1; }
     case "$initrd_rel" in
