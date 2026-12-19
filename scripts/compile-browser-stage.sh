@@ -30,6 +30,8 @@ if clang_new_enough "$(clang_mm clang-22 2>/dev/null || true)"; then
     host_cc=clang-22
     host_cxx=clang++-22
     if [[ ! -e /usr/lib/llvm-22/lib/libclang.so ]]; then
+        sudo mkdir -p /etc/needrestart/conf.d
+        printf '%s\n' "\$nrconf{restart} = 'l';" | sudo tee /etc/needrestart/conf.d/99-surfos.conf >/dev/null
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libclang-22-dev
     fi
     export LIBCLANG_PATH=/usr/lib/llvm-22/lib
