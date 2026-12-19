@@ -538,7 +538,7 @@ PY
     while IFS= read -r grub_cfg; do
         [[ -n "$grub_cfg" ]] || continue
         sed -i 's/^set timeout=.*/set timeout=15/' "$grub_cfg"
-    done < <(grep -Rsl '^set timeout=' /mnt/sysroot/boot 2>/dev/null || true)
+    done < <(find /mnt/sysroot/boot -type f -name '*.cfg' -exec grep -l '^set timeout=' {} + 2>/dev/null || true)
     # BIOS GRUB draws the menu before custom.cfg is sourced, and it does not
     # use the serial console unless the config asks first. The signed GRUB
     # binary is unchanged.
@@ -559,7 +559,7 @@ PY
             } > "$tmp_cfg"
             mv "$tmp_cfg" "$grub_cfg"
         fi
-    done < <(grep -Rsl '^blscfg$' /mnt/sysroot/boot 2>/dev/null || true)
+    done < <(find /mnt/sysroot/boot -type f -name '*.cfg' -exec grep -l '^blscfg$' {} + 2>/dev/null || true)
     if command -v restorecon >/dev/null 2>&1; then
         restorecon -R /mnt/sysroot/boot || true
     fi
