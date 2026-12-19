@@ -9,6 +9,7 @@ work="${SURFOS_BROWSER_WORK:-${RUNNER_TEMP:-/tmp}/surfos-browser-build}"
 export SURFOS_BROWSER_WORK="$work"
 export SURFOS_BROWSER_KEEP=1
 export PATH="${HOME}/.cargo/bin:${PATH}"
+export NEEDRESTART_SUSPEND=1
 export SCCACHE_DIR="${SCCACHE_DIR:-${HOME}/.cache/sccache}"
 export RUSTC_WRAPPER="${RUSTC_WRAPPER:-sccache}"
 mkdir -p "$SCCACHE_DIR"
@@ -30,8 +31,10 @@ if clang_new_enough "$(clang_mm clang-22 2>/dev/null || true)"; then
     host_cc=clang-22
     host_cxx=clang++-22
     if [[ ! -e /usr/lib/llvm-22/lib/libclang.so ]]; then
+        export NEEDRESTART_SUSPEND=1
         sudo mkdir -p /etc/needrestart/conf.d
         printf '%s\n' '$nrconf{restart} = '"'"'l'"'"';' | sudo tee /etc/needrestart/conf.d/99-surfos.conf >/dev/null
+        printf '%s\n' '$nrconf{override_rc}{qr(^hosted-compute-agent)} = 0;' | sudo tee -a /etc/needrestart/conf.d/99-surfos.conf >/dev/null
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y libclang-22-dev
     fi
     export LIBCLANG_PATH=/usr/lib/llvm-22/lib
@@ -125,7 +128,7 @@ for stage in $(seq 1 "$stage_count"); do
     timeout --signal=TERM --kill-after=30s "${slice_minutes}m" ./mach build >"$stage_log" 2>&1 &
     mach_pid=$!
     while kill -0 "$mach_pid" 2>/dev/null; do
-        echo "stage ${stage} still building $(date -u +%H:%M:%S) log=$(wc -l <"$stage_log" 2>/dev/null || echo 0)"
+        echo "stage ${stage} still building $(date -u +%H:%M:%S) log=$(wc -l <"$stage_log" 2>/dev/null || echo 0) $(tail -n 1 "$stage_log" 2>/dev/null | cut -c1-140)"
         sleep 30
     done
     wait "$mach_pid"

@@ -46,7 +46,7 @@ jobs:
           path: |
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/surfos-browser-build/firefox-*/obj-surfos
+            /mnt/surfos-browser-build/firefox-*
           key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
           restore-keys: |
             browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
@@ -55,8 +55,10 @@ jobs:
       - name: Install the compile toolchain
         run: |
           set -euo pipefail
+          export NEEDRESTART_SUSPEND=1
           sudo mkdir -p /etc/needrestart/conf.d
           printf '%s\n' '$nrconf{restart} = '"'"'l'"'"';' | sudo tee /etc/needrestart/conf.d/99-surfos.conf >/dev/null
+          printf '%s\n' '$nrconf{override_rc}{qr(^hosted-compute-agent)} = 0;' | sudo tee -a /etc/needrestart/conf.d/99-surfos.conf >/dev/null
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential clang llvm lld python3 python3-pip python3-venv \
@@ -135,7 +137,7 @@ jobs:
           path: |
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/surfos-browser-build/firefox-*/obj-surfos
+            /mnt/surfos-browser-build/firefox-*
           key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
 
   engine:
