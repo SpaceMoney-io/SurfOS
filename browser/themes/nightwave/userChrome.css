@@ -1,0 +1,18 @@
+/* Nightwave: neon blue and pink on black. */
+:root {
+  --toolbar-bgcolor: #000000 !important;
+  --toolbar-color: #00E5FF !important;
+  --toolbarbutton-icon-fill: #00E5FF !important;
+  --tab-selected-bgcolor: #000000 !important;
+  --lwt-accent-color: #FF2E88 !important;
+  --lwt-text-color: #00E5FF !important;
+}
+#nav-bar, #TabsToolbar, #navigator-toolbox {
+  background: #000000 !important;
+  color: #00E5FF !important;
+  border-bottom: 1px solid #FF2E88 !important;
+}
+.tab-background[selected="true"] {
+  outline: 1px solid #00E5FF !important;
+  box-shadow: inset 0 -2px 0 #FF2E88 !important;
+}

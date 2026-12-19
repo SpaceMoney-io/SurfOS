@@ -1,0 +1,160 @@
+name: browser-build
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: browser-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/powershell /usr/share/swift /usr/local/julia* \
+            /usr/share/miniconda /opt/hostedtoolcache /usr/local/share/chromium \
+            /usr/local/share/vcpkg /usr/local/.ghcup /usr/share/kotlinc \
+            /usr/local/share/boost /usr/local/graalvm /usr/local/lib/node_modules \
+            /opt/microsoft /usr/share/php /usr/local/share/phantomjs || true
+          sudo docker system prune -af || true
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/* || true
+          df -h
+
+      - name: Prepare the extra disk
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+
+      - name: Restore the previous slice
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /mnt/mozbuild
+            /mnt/esr-cache
+            /mnt/surfos-browser-build/firefox-*
+          key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
+          restore-keys: |
+            browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
+            browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-
+
+      - name: Install the compile toolchain
+        run: |
+          set -euo pipefail
+          export NEEDRESTART_SUSPEND=1
+          sudo mkdir -p /etc/needrestart/conf.d
+          printf '%s\n' '$nrconf{restart} = '"'"'l'"'"';' | sudo tee /etc/needrestart/conf.d/99-surfos.conf >/dev/null
+          printf '%s\n' '$nrconf{override_rc}{qr(^hosted-compute-agent)} = 0;' | sudo tee -a /etc/needrestart/conf.d/99-surfos.conf >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang llvm lld python3 python3-pip python3-venv \
+            curl wget xz-utils patch unzip zip m4 make nasm yasm pkg-config \
+            libgtk-3-dev libdbus-glib-1-dev libxt-dev libasound2-dev \
+            libpulse-dev libx11-xcb-dev libdrm-dev libgbm-dev libclang-dev \
+            nodejs git sccache ccache
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error \
+            https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          # shellcheck disable=SC1090
+          source "$HOME/.cargo/env"
+          rustup component add rustfmt
+          cargo install cbindgen
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Add swap so the Gecko link is not killed
+        run: |
+          set -euo pipefail
+          if ! sudo swapon --show | grep -q .; then
+            sudo fallocate -l 16G /mnt/swapfile || sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=16384
+            sudo chmod 600 /mnt/swapfile
+            sudo mkswap /mnt/swapfile
+            sudo swapon /mnt/swapfile
+          fi
+          free -h
+
+      - name: Compile one slice
+        env:
+          SURFOS_SIGNING_KEY: ${{ secrets.SURFOS_SIGNING_KEY }}
+          SURFOS_ENGINE_OUT: ${{ github.workspace }}/browser/engine
+          SURFOS_BROWSER_WORK: /mnt/surfos-browser-build
+          SURFOS_ESR_CACHE: /mnt/esr-cache
+          SCCACHE_DIR: /mnt/sccache
+          SCCACHE_CACHE_SIZE: 2G
+          MOZBUILD_STATE_PATH: /mnt/mozbuild
+          CARGO_BUILD_JOBS: "1"
+          SURFOS_ONE_SLICE: "1"
+          SURFOS_SLICE_MINUTES: "15"
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
+          df -h / /mnt
+          # shellcheck disable=SC1090
+          source "$HOME/.cargo/env"
+          scripts/compile-browser-stage.sh
+
+      - name: Upload the compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surfos-browser-compile-log-${{ matrix.slice }}
+          path: /mnt/surfos-browser-build/mach-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish the pinned engine
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surfos-browser-engine
+          path: |
+            browser/engine/surfos-browser.tar.xz
+            browser/engine/SHA256SUMS
+            browser/engine/engine.sig
+            browser/engine/engine.pub
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+      - name: Save this slice
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /mnt/mozbuild
+            /mnt/esr-cache
+            /mnt/surfos-browser-build/firefox-*
+          key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
+
+  engine:
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the signed engine
+        uses: actions/download-artifact@v4
+        with:
+          name: surfos-browser-engine
+          path: browser/engine
+      - name: Check the pin
+        run: |
+          set -euo pipefail
+          test -s browser/engine/surfos-browser.tar.xz
+          test -s browser/engine/SHA256SUMS
+          test -s browser/engine/engine.sig
+          cd browser/engine
+          sha256sum -c SHA256SUMS

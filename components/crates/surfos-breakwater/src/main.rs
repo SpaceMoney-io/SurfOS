@@ -15,7 +15,7 @@ use surfos_breakwater::{
     append_event, crypttab_uses_encryption, dnf_countme_disabled, evaluate, handle,
     mount_is_readonly, new_download_names, now_unix, parse_secure_boot_efivar,
     parse_selinux_enforce, quarantine_file, radio_argv, read_events, scan_file, shadow_root_locked,
-    usb_rule, Event, Evidence, Request, Response, Verdict,
+    untrusted_mark_argv, usb_rule, Event, Evidence, Request, Response, Verdict,
 };
 
 #[derive(Parser)]
@@ -255,8 +255,11 @@ fn report(write: &Option<PathBuf>) -> ExitCode {
         surfos_breakwater::firmware::bios_write_protect(&hsi),
     );
     let containment = surfos_breakwater::contain::report_from(&live_snapshot());
-    let text = surfos_breakwater::report::render_text(&hardware, &firmware, &containment, &[]);
-    let html = surfos_breakwater::report::render_html(&hardware, &firmware, &containment, &[]);
+    let browser = browser_card();
+    let text =
+        surfos_breakwater::report::render_text(&hardware, &firmware, &containment, &[], &browser);
+    let html =
+        surfos_breakwater::report::render_html(&hardware, &firmware, &containment, &[], &browser);
     println!("{text}");
     if let Some(path) = write {
         if fs::write(path, html).is_err() {
@@ -314,7 +317,8 @@ fn scan_cli(path: &Path) -> ExitCode {
         .map(|out| String::from_utf8_lossy(&out.stdout).to_string());
     match scan_file(&home, path, clam_text.as_deref()) {
         Ok(Verdict::Clean) => {
-            println!("clean");
+            mark_untrusted(path);
+            println!("clean (untrusted)");
             ExitCode::SUCCESS
         }
         Ok(Verdict::Malicious { signature }) => {
@@ -323,8 +327,9 @@ fn scan_cli(path: &Path) -> ExitCode {
             ExitCode::from(3)
         }
         Ok(Verdict::Unscanned { reason }) => {
+            mark_untrusted(path);
             log_event("unscanned", &reason);
-            eprintln!("{reason}");
+            eprintln!("{reason} (untrusted)");
             ExitCode::from(4)
         }
         Err(err) => {
@@ -436,6 +441,7 @@ fn live_evidence() -> Evidence {
         fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").ok();
     let unit = fs::read_to_string("/usr/lib/systemd/user/surfos-aibot.service").unwrap_or_default();
     let aibot_bind = surfos_breakwater::aibot_bind_posture(&unit);
+    let browser = browser_state();
     Evidence {
         root_readonly: mount_is_readonly(root_opts),
         ostree_booted: Path::new("/run/ostree-booted").exists() || mounts.contains("composefs"),
@@ -460,6 +466,35 @@ fn live_evidence() -> Evidence {
         aibot_owners: surfos_breakwater::single_aibot_owner(&aibot_owner_names()),
         aibot_clones_loopback: surfos_breakwater::clones_stay_on_loopback(&aibot_clone_hosts()),
         aibot_connector_egress: surfos_breakwater::connector_egress_allowed(&unit),
+        browser_policy: browser.policies_locked,
+        browser_confined: browser.confined,
+        browser_pinned: browser.ublock_pinned,
+        browser_ublock: browser.ublock_installed,
+        browser_themes: browser.themes_ready,
+        browser_engine: browser.engine_present,
+        browser_fallback: browser.fallback_present,
+    }
+}
+
+fn browser_state() -> surfos_browser::BrowserState {
+    surfos_browser::state_from_paths(
+        Path::new("/usr/share/surfos/browser/source"),
+        Path::new(surfos_browser::ENGINE_PATH),
+        Path::new("/usr/bin/bwrap"),
+        Path::new(surfos_browser::UBLOCK_PATH),
+    )
+}
+
+fn browser_card() -> surfos_browser::BrowserCard {
+    surfos_browser::browser_card(&browser_state())
+}
+
+fn mark_untrusted(path: &Path) {
+    for argv in untrusted_mark_argv(path) {
+        if argv.is_empty() {
+            continue;
+        }
+        let _ = Command::new(&argv[0]).args(&argv[1..]).status();
     }
 }
 

@@ -36,7 +36,7 @@ the processor's boot ROM, and legal compulsion of the image signing key.
 | Sandbox escape via a store app | Flatpak plus a catalog that cannot grant `host` or `home`. Harbor's install plan strips those permissions. |
 | Drive-by network service | nftables policy drop on input and forward. Secure shell is disabled. |
 | Kernel and userspace poking | Lockdown, signed modules, hardened sysctl, ptrace restricted to an administrator (and there is no administrator shell), USBGuard default block except hubs and human-interface devices. |
-| Malicious download | Breakwater watches Downloads, honors clamd results, and quarantines a malicious verdict. The classic antivirus test string is caught even when the daemon is down. |
+| Malicious download | Breakwater watches Downloads, honors clamd results, and quarantines a malicious verdict. Finished downloads are marked untrusted even when the scan is clean. The classic antivirus test string is caught even when the daemon is down. |
 | Phone-home | No product telemetry. Package metadata counters are off. The browser policy locks telemetry off. Crash dumps are discarded. |
 | Hidden log wipe | The event log has no clear operation. |
 
@@ -82,6 +82,15 @@ not on its list. The report page states that limit in the text the user
 sees. See docs/FIRMWARE.md.
 
 Parchment annotates PDFs. It is not a full page-layout rewriter.
+
+SurfOS Browser confines the engine to its profile and to Downloads, locks
+the content sandbox at its maximum level, and deletes a disposable profile
+when that window closes. If the independent build is not installed, the
+same launcher runs the distribution ESR package and labels the window as
+fallback mode. No browser is perfectly safe. A page can still attack the
+engine, and a sandbox escape can reach the user. Safe Browsing stays on
+and contacts its provider. DNS over HTTPS defaults to Quad9 and can be
+changed. Details and the trademark boundary are in docs/BROWSER.md.
 
 ## Local agent
 

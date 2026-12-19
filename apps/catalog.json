@@ -182,13 +182,13 @@
       "flatpak_args": []
     },
     {
-      "id": "org.surfos.Marlin",
-      "name": "Marlin",
-      "summary": "Hardened web browser with telemetry compiled out of the SurfOS build.",
+      "id": "org.surfos.Browser",
+      "name": "SurfOS Browser",
+      "summary": "Gecko fork of Firefox ESR. The overlay, policies, and launcher ship in the image. The engine binary is produced by the browser recipe.",
       "kind": "system",
       "branding": "rebuild",
       "flatpak_ref": "",
-      "upstream": "Mozilla Firefox unofficial rebuild",
+      "upstream": "Mozilla Firefox ESR, independent branding",
       "default_format": "html",
       "formats": ["html", "pdf"],
       "filesystem": ["xdg-download"],
@@ -196,7 +196,7 @@
       "socket": ["wayland", "pulseaudio"],
       "network": true,
       "installable": false,
-      "system_bins": ["marlin"],
+      "system_bins": ["surfos-browser"],
       "flatpak_args": []
     },
     {

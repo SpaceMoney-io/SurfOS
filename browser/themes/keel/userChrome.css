@@ -1,0 +1,14 @@
+/* Keel: flat dense scaffold. */
+:root {
+  --toolbar-bgcolor: #20242a !important;
+  --toolbar-color: #ecece8 !important;
+  --toolbarbutton-icon-fill: #ecece8 !important;
+  --tab-selected-bgcolor: #f6f6f4 !important;
+  --lwt-accent-color: #c4553a !important;
+  --lwt-text-color: #ecece8 !important;
+}
+#nav-bar, #TabsToolbar, #navigator-toolbox {
+  background: #20242a !important;
+  color: #ecece8 !important;
+  border-bottom: 2px solid #c4553a !important;
+}

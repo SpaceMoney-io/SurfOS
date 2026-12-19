@@ -6,6 +6,7 @@ members = [
     "crates/surfos-helm",
     "crates/surfos-harbor",
     "crates/surfos-breakwater",
+    "crates/surfos-browser",
     "crates/surfos-tide",
     "crates/surfos-drydock",
     "crates/surfos-jot",

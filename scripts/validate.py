@@ -31,6 +31,16 @@ ALLOW_PREFIXES = (
     "components/crates/surfos-installer-gui/",
     "THIRD_PARTY_LICENSES",
     "apps/",
+    "browser/",
+    "docs/BROWSER.md",
+    "components/crates/surfos-browser/",
+    "scripts/build-browser.sh",
+    "scripts/check-esr-update.sh",
+    "scripts/fetch-ublock.sh",
+    "scripts/install-browser-engine.sh",
+    "scripts/compile-browser-stage.sh",
+    ".github/workflows/browser-build.yml",
+    ".github/workflows/esr-watch.yml",
     "LICENSE-APACHE",
     "LICENSE-GPL",
 )
@@ -114,7 +124,16 @@ def main() -> int:
     if catalog.get("version") != 1 or len(catalog.get("apps", [])) < 20:
         errors.append("catalog is incomplete")
     names = {app["name"] for app in catalog["apps"]}
-    for required in ("Quill", "Abacus", "Deck", "Marlin", "Gull", "Breakwater", "Harbor", "Helm"):
+    for required in (
+        "Quill",
+        "Abacus",
+        "Deck",
+        "SurfOS Browser",
+        "Gull",
+        "Breakwater",
+        "Harbor",
+        "Helm",
+    ):
         if required not in names:
             errors.append(f"catalog missing {required}")
 
@@ -146,6 +165,48 @@ def main() -> int:
         errors.append("CI install marker must default off")
     if 'if [ "$SURFOS_CI_INSTALL" = "1" ]' not in container:
         errors.append("CI install marker must be conditional")
+    lock = (ROOT / "browser/ESR.lock").read_text(encoding="utf-8")
+    if "153.9.0esr" not in lock:
+        errors.append("browser ESR pin is missing")
+    if "ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd56" not in lock:
+        errors.append("browser source checksum is missing")
+    if "5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a" not in lock:
+        errors.append("content blocker checksum is missing")
+    brand = (ROOT / "browser/overlay/browser/branding/surfos/locales/en-US/brand.ftl").read_text(
+        encoding="utf-8"
+    )
+    if "-brand-product-name = SurfOS Browser" not in brand:
+        errors.append("browser product name is missing")
+    if "-brand-product-name = Firefox" in brand or "-vendor-short-name = Mozilla" in brand:
+        errors.append("browser branding still uses an upstream trademark as its name")
+    mozconfig = (ROOT / "browser/mozconfig").read_text(encoding="utf-8")
+    if "--enable-official-branding" in mozconfig or "browser/branding/official" in mozconfig:
+        errors.append("official branding is enabled")
+    if "--disable-updater" not in mozconfig or "--disable-crashreporter" not in mozconfig:
+        errors.append("browser mozconfig does not disable updater and crash reports")
+    if "MOZ_TELEMETRY_REPORTING=" in mozconfig:
+        errors.append("telemetry switch must not be assigned in mozconfig")
+    if "--without-wasm-sandboxed-libraries" in mozconfig:
+        errors.append("wasm library sandbox must stay enabled")
+    wasi_lock = (ROOT / "browser/wasi-sysroot.lock").read_text(encoding="utf-8")
+    if "44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5" not in wasi_lock:
+        errors.append("WASI sysroot pin is missing")
+    if "3c0d73943ef0404621f9ed15fde5d954f3b984c594bf8e8ba30c15633501fd85" not in wasi_lock:
+        errors.append("WASI compiler-rt pin is missing")
+    night = (ROOT / "browser/themes/nightwave/userChrome.css").read_text(encoding="utf-8")
+    if "#00E5FF" not in night or "#FF2E88" not in night or "#000000" not in night:
+        errors.append("Nightwave browser theme is incomplete")
+    start = (ROOT / "browser/start.html").read_text(encoding="utf-8")
+    if "SURFOS" not in start or "d4784e" not in start:
+        errors.append("SurfOS start page is missing its splash")
+    if "Firefox" in start or "Mozilla" in start:
+        errors.append("SurfOS start page shows an upstream name")
+    fallback = (ROOT / "browser/fallback.html").read_text(encoding="utf-8")
+    if "start.html" not in fallback or "Firefox" in fallback or "Mozilla" in fallback:
+        errors.append("fallback page still shows an upstream name")
+    engine_lock = (ROOT / "browser/engine.lock").read_text(encoding="utf-8")
+    if 'mode = "fallback"' not in engine_lock and "sha256" not in engine_lock:
+        errors.append("engine lock has neither a fallback mode nor a pin")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)

@@ -2,6 +2,10 @@
 components/target/
 **/*.rs.bk
 out/
+browser/engine/*.tar.*
+browser/engine/*.sig
+browser/engine/*.pub
+browser/engine/SHA256SUMS
 *.qcow2
 *.iso
 *.raw

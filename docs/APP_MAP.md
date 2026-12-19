@@ -8,7 +8,7 @@ stays the upstream name until a rebuild exists.
 
 Harbor refuses to launch a rebuild-marked program by its upstream command
 unless the image is a developer image. Production looks for the SurfOS
-binary (`marlin`, `gull`, `quill-bin`, `abacus-bin`, `deck-bin`, `ripple-bin`).
+binary (`surfos-browser`, `gull`, `quill-bin`, `abacus-bin`, `deck-bin`, `ripple-bin`).
 
 | SurfOS name | Role | Default format | Also opens | Kind | Upstream, for attribution |
 | --- | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ binary (`marlin`, `gull`, `quill-bin`, `abacus-bin`, `deck-bin`, `ripple-bin`).
 | Parchment | PDF reading and annotation | .pdf | .pdf | wrapper | Okular |
 | Reelcut | Video editor | .mp4 | .mkv, .webm | wrapper | Kdenlive |
 | Ripple | Audio editor | .wav | .flac, .mp3, .ogg | rebuild | Audacity |
-| Marlin | Web browser | html | .pdf | rebuild | Mozilla Firefox, unofficial branding |
+| SurfOS Browser | Web browser | html | .pdf | rebuild | Mozilla Firefox ESR, independent branding |
 | Gull | Mail | .eml | .mbox | rebuild | Mozilla Thunderbird, unofficial branding |
 | Jot | Plain text | .txt | .txt | native | SurfOS |
 | Daub | Quick painting | .png | .jpg | wrapper | KolourPaint |
@@ -46,11 +46,12 @@ document, download, desktop, and picture folders are visible.
 ## Trademark and branding rules
 
 - Do not ship Mozilla Firefox or Thunderbird branding on a modified build.
-  `apps/rebrand/marlin/mozconfig` selects the upstream unofficial branding
-  directory, sets the application name to `marlin`, and turns telemetry off
-  at build time. Policies in `apps/rebrand/marlin/policies.json` lock
-  tracking protection and HTTPS-only mode. The policy schema still uses the
-  upstream key names.
+  SurfOS Browser is a Gecko fork of Firefox ESR. Its name, icon, and about
+  dialog are SurfOS. `browser/mozconfig` selects `browser/branding/surfos`,
+  turns telemetry, studies, the crash reporter, and the updater off at build
+  time, and does not enable official branding. Policies in
+  `browser/policies/policies.json` lock the runtime protections. The policy
+  schema still uses the upstream key names. See [BROWSER.md](BROWSER.md).
 - LibreOffice branding stays on unmodified builds. Quill, Abacus, and Deck
   need a rebuilt package whose `bootstrap.ini` uses `ProductKey=Quill` and
   whose default filters are the OOXML filters in
@@ -72,8 +73,8 @@ document, download, desktop, and picture folders are visible.
 
 Harbor rejects catalog entries that request `host`, `home`, or a privileged
 socket. Install plans add `--nofilesystem=host` and `--nofilesystem=home`.
-Office and creative apps see the matching `xdg-*` folders. Marlin sees
-Downloads. Opening other files goes through the desktop portal.
+Office and creative apps see the matching `xdg-*` folders. SurfOS Browser
+sees Downloads. Opening other files goes through the desktop portal.
 
 Sounding is the one interactive terminal on the host session. A sandboxed
 terminal cannot host the system tools. It has no privilege helper.

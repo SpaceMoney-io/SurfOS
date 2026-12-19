@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# Sysroot for RLBox. Clang 22.1 and newer compile it as wasm32-wasip1.
+version = "35.0+m"
+archive = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sysroot-35.0%2Bm.tar.gz"
+sha256 = "44eae14c5093874a6f1166107a78ee07422dfd054ba9be3d13763852eab2b3e5"
+compiler_rt_archive = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/libclang_rt-35.0%2Bm.tar.gz"
+compiler_rt_sha256 = "3c0d73943ef0404621f9ed15fde5d954f3b984c594bf8e8ba30c15633501fd85"

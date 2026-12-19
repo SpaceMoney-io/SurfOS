@@ -1,17 +1,6 @@
-# Unofficial SurfOS browser build. Do not enable official branding.
-ac_add_options --with-app-name=marlin
-ac_add_options --with-branding=browser/branding/unofficial
-ac_add_options --enable-release
-ac_add_options --enable-hardening
-ac_add_options --disable-crashreporter
+# The SurfOS Browser build moved to browser/mozconfig.
+# Do not enable official branding from this leftover path.
+ac_add_options --with-app-name=surfos-browser
+ac_add_options --with-branding=browser/branding/surfos
 ac_add_options --disable-updater
-ac_add_options --disable-tests
-ac_add_options --enable-optimize
-mk_add_options MOZ_CRASHREPORTER=0
-mk_add_options MOZ_DATA_REPORTING=0
-mk_add_options MOZ_SERVICES_HEALTHREPORT=0
-mk_add_options MOZ_TELEMETRY_REPORTING=0
-export MOZ_TELEMETRY_REPORTING=
-export MOZ_DATA_REPORTING=
-export MOZ_CRASHREPORTER=
-export MOZ_REQUIRE_SIGNING=1
+ac_add_options --disable-crashreporter

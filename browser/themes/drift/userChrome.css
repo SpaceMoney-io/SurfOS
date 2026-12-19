@@ -1,0 +1,14 @@
+/* Drift: glassy sea-glass scaffold. */
+:root {
+  --toolbar-bgcolor: #d6e6e2 !important;
+  --toolbar-color: #1c302e !important;
+  --toolbarbutton-icon-fill: #1c302e !important;
+  --tab-selected-bgcolor: #f4faf8 !important;
+  --lwt-accent-color: #468c84 !important;
+  --lwt-text-color: #1c302e !important;
+}
+#nav-bar, #TabsToolbar, #navigator-toolbox {
+  background: #d6e6e2 !important;
+  color: #1c302e !important;
+  border-bottom: 1px solid #468c84 !important;
+}

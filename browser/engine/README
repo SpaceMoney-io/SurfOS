@@ -1,0 +1,5 @@
+Compiled SurfOS Browser tarballs are not stored in git.
+`scripts/build-image.sh` uses `SURFOS_BROWSER_ENGINE` when it points at a
+tarball, and the image build verifies `SHA256SUMS` plus the ed25519 signature
+shipped beside it. Without that artifact, the image installs the distribution
+ESR package and labels the session as fallback mode.

@@ -26,9 +26,37 @@ fi
 
 tmp="$(mktemp)"
 passfile="$(mktemp)"
-trap 'rm -f "$tmp" "$passfile"' EXIT
+engine_copied=0
+cleanup() {
+    rm -f "$tmp" "$passfile"
+    if [[ "$engine_copied" == 1 ]]; then
+        rm -f "$root/browser/engine/surfos-browser.tar.xz" \
+            "$root/browser/engine/SHA256SUMS" \
+            "$root/browser/engine/engine.sig" \
+            "$root/browser/engine/engine.pub"
+    fi
+    if [[ -n "${mnt:-}" ]]; then
+        sudo umount "$mnt/boot/efi" >/dev/null 2>&1 || true
+        sudo umount "$mnt" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${loop:-}" ]]; then
+        sudo losetup -d "$loop" >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup EXIT
 printf '%s' "$SURFOS_INSTALL_PASSPHRASE" >"$passfile"
 chmod 600 "$passfile"
+if [[ -n "${SURFOS_BROWSER_ENGINE:-}" && -f "${SURFOS_BROWSER_ENGINE}" ]]; then
+    mkdir -p "$root/browser/engine"
+    cp "${SURFOS_BROWSER_ENGINE}" "$root/browser/engine/surfos-browser.tar.xz"
+    engine_dir="$(dirname "${SURFOS_BROWSER_ENGINE}")"
+    for extra in SHA256SUMS engine.sig engine.pub; do
+        if [[ -f "$engine_dir/$extra" ]]; then
+            cp "$engine_dir/$extra" "$root/browser/engine/$extra"
+        fi
+    done
+    engine_copied=1
+fi
 python3 - "$tmp" <<'PY'
 import os
 import pathlib
@@ -67,7 +95,6 @@ raw="$root/out/disk.raw"
 truncate -s 20G "$raw"
 loop="$(sudo losetup --find --show "$raw")"
 mnt=/mnt/surfos
-trap 'rm -f "$tmp" "$passfile"; sudo umount "$mnt/boot/efi" >/dev/null 2>&1 || true; sudo umount "$mnt" >/dev/null 2>&1 || true; sudo losetup -d "$loop" >/dev/null 2>&1 || true' EXIT
 # A blank loop device has no partitions, and bootc refuses that. Build the
 # disk layout here and install the image onto the mounted root.
 sudo parted -s "$loop" mklabel gpt \

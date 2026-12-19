@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SurfOS</title>
+  <style>
+    :root {
+      --deep: #0e2a30;
+      --teal: #145c66;
+      --sand: #f6f0e2;
+      --sun: #d4784e;
+      --ink: #1c2428;
+    }
+    html, body { margin: 0; height: 100%; background: var(--deep); color: var(--sand); font-family: sans-serif; }
+    .splash, .home { position: fixed; inset: 0; }
+    .splash {
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 42%, #1d6a72 0%, var(--deep) 62%);
+      z-index: 2;
+      animation: hold 7.2s ease forwards;
+    }
+    .mark { width: min(70vw, 28rem); height: 16rem; }
+    .sun {
+      transform-origin: 200px 118px;
+      animation: rise 1.6s ease-out forwards;
+    }
+    .wave {
+      fill: none;
+      stroke: var(--sand);
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-dasharray: 520;
+      stroke-dashoffset: 520;
+      animation: draw 1.8s 0.5s ease forwards;
+    }
+    .word {
+      margin: 0;
+      text-align: center;
+      letter-spacing: 0.18em;
+      font-weight: 650;
+      font-size: 1.4rem;
+      opacity: 0;
+      animation: word 0.8s 1.5s ease forwards;
+    }
+    .home {
+      display: grid;
+      place-items: center;
+      opacity: 0;
+      animation: arrive 0.8s 6.6s ease forwards;
+    }
+    .card { text-align: center; max-width: 28rem; padding: 24px; }
+    .card h1 { font-size: 2.4rem; font-weight: 650; margin: 0 0 8px; }
+    .card p { color: #d5e4e2; line-height: 1.45; }
+    .card a { color: var(--sand); }
+    .seen .splash { display: none; }
+    .seen .home { opacity: 1; animation: none; }
+    @keyframes rise { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    @keyframes word { to { opacity: 1; } }
+    @keyframes hold { 0%, 78% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+    @keyframes arrive { to { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div class="splash" id="splash">
+    <div>
+      <svg class="mark" viewBox="0 0 400 220" aria-hidden="true">
+        <circle class="sun" cx="200" cy="78" r="28" fill="#d4784e"/>
+        <path class="wave" d="M28 150 C 78 118, 118 182, 168 150 S 258 118, 308 150 S 372 182, 372 150"/>
+        <path class="wave" d="M28 176 C 90 150, 130 198, 190 176 S 290 150, 372 176" style="animation-delay: 0.85s"/>
+      </svg>
+      <p class="word">SURFOS</p>
+    </div>
+  </div>
+  <main class="home">
+    <div class="card">
+      <h1>SurfOS</h1>
+      <p>A quiet start. Pages open under the locked protections, and the password vault stays on this machine.</p>
+      <p><a href="http://127.0.0.1:8080/">Password vault</a></p>
+    </div>
+  </main>
+  <script>
+    const key = "surfos-splash-seen";
+    try {
+      if (localStorage.getItem(key) === "1") {
+        document.body.classList.add("seen");
+      } else {
+        window.setTimeout(function () {
+          try { localStorage.setItem(key, "1"); } catch (err) {}
+        }, 6600);
+      }
+    } catch (err) {}
+  </script>
+</body>
+</html>

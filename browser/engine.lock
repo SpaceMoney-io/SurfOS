@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# mode = fallback until a compiled engine tarball is placed in browser/engine
+# or SURFOS_BROWSER_ENGINE points at one. The image still installs a browser.
+mode = "fallback"

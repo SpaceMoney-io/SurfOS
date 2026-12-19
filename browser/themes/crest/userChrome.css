@@ -1,0 +1,18 @@
+/* Crest: beveled teal window chrome. */
+:root {
+  --toolbar-bgcolor: #145c66 !important;
+  --toolbar-color: #f4efe4 !important;
+  --toolbarbutton-icon-fill: #f4efe4 !important;
+  --tab-selected-bgcolor: #f6f0e2 !important;
+  --lwt-accent-color: #d4784e !important;
+  --lwt-text-color: #f4efe4 !important;
+}
+#nav-bar, #TabsToolbar, #navigator-toolbox {
+  background: #145c66 !important;
+  color: #f4efe4 !important;
+  border-bottom: 2px solid #d4784e !important;
+}
+.tab-background[selected="true"] {
+  background: #f6f0e2 !important;
+  color: #1c2428 !important;
+}

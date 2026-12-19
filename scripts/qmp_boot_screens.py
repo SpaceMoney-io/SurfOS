@@ -26,6 +26,8 @@ SHOTS = [
     "harbor",
     "breakwater-firmware",
     "tide",
+    "browser-status",
+    "browser-window",
     "aibot-chat",
     "aibot-team",
     "aibot-connections",

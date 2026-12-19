@@ -5,12 +5,14 @@
 use crate::contain::{ChainRecord, ContainmentReport};
 use crate::firmware::FirmwareReport;
 use crate::hardware::HardwareReport;
+use surfos_browser::BrowserCard;
 
 pub fn render_text(
     hardware: &HardwareReport,
     firmware: &FirmwareReport,
     containment: &ContainmentReport,
     attempts: &[ChainRecord],
+    browser: &BrowserCard,
 ) -> String {
     let mut out = String::new();
     out.push_str("SurfOS Breakwater\n\n");
@@ -74,6 +76,13 @@ pub fn render_text(
         yes(hardware.memory_test_offered)
     ));
     out.push_str(&hardware.battery.detail);
+    out.push_str("\n\nBrowser\n");
+    out.push_str(browser.limit);
+    out.push('\n');
+    for row in &browser.rows {
+        let mark = if row.ok { "ok" } else { "missing" };
+        out.push_str(&format!("- {mark} {}: {}\n", row.id, row.detail));
+    }
     out.push('\n');
     out
 }
@@ -83,8 +92,9 @@ pub fn render_html(
     firmware: &FirmwareReport,
     containment: &ContainmentReport,
     attempts: &[ChainRecord],
+    browser: &BrowserCard,
 ) -> String {
-    let text = render_text(hardware, firmware, containment, attempts);
+    let text = render_text(hardware, firmware, containment, attempts, browser);
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Breakwater</title></head><body><pre>{}</pre></body></html>\n",
         escape(&text)
@@ -145,6 +155,7 @@ mod tests {
     use crate::contain::{ChainRecord, ContainedDevice};
     use crate::firmware::describe;
     use crate::hardware::{report_from_parts, HardwareInputs, Tri};
+    use surfos_browser::{browser_card, BrowserState};
 
     #[test]
     fn report_is_honest_and_escapes_names() {
@@ -195,7 +206,16 @@ mod tests {
             prev: "surfos-decoy-chain-v1".into(),
             hash: "cd".into(),
         }];
-        let html = render_html(&hardware, &firmware, &containment, &attempts);
+        let browser = browser_card(&BrowserState {
+            policies_locked: true,
+            confined: true,
+            engine_present: false,
+            fallback_present: true,
+            ublock_pinned: true,
+            ublock_installed: true,
+            themes_ready: true,
+        });
+        let html = render_html(&hardware, &firmware, &containment, &attempts, &browser);
         assert!(html.contains("cannot guarantee detection or removal of hardware-level implants"));
         assert!(html.contains("cannot be sandboxed by software"));
         assert!(html.contains("- nothing was written"));
@@ -203,5 +223,7 @@ mod tests {
         assert!(html.contains("203.0.113.4"));
         assert!(!claims_too_much(&html));
         assert!(html.contains("unverifiable") || html.contains("Unverifiable"));
+        assert!(html.contains("No browser is perfectly safe"));
+        assert!(html.contains("missing engine"));
     }
 }

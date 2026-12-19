@@ -7,6 +7,7 @@ on:
       - cursor/boot-screens-ee08
       - cursor/boot-image-qcow-ee08
       - cursor/screen-audit-ee08
+      - cursor/surfos-browser-fc64
 
 concurrency:
   group: boot-screens-${{ github.ref }}
@@ -46,6 +47,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y podman qemu-system-x86 ovmf qemu-utils python3
 
+      - name: Use a compiled engine artifact when one exists
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh run list --repo "${{ github.repository }}" --workflow browser-build.yml --branch "${{ github.ref_name }}" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [[ -z "$run_id" || "$run_id" == "null" ]]; then
+            echo "no compiled engine yet; the image will use fallback mode"
+            exit 0
+          fi
+          gh run download "$run_id" --repo "${{ github.repository }}" --name surfos-browser-engine --dir browser/engine
+
       - name: Build the CI image and capture the guest
         run: |
           set -euo pipefail
@@ -64,6 +78,7 @@ jobs:
           name: surfos-screens
           path: |
             screens/png/*.png
+            screens/share/*.png
             screens/logs/**
             screens/serial.log
             screens/share/tour.log

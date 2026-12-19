@@ -454,6 +454,11 @@ def icons(palette: dict[str, str]) -> dict[str, str]:
             f'<path d="M12 36c6-8 8-8 14 0" fill="none" stroke="{deep}" stroke-width="3" stroke-linecap="round"/>'
             f'<path d="M16 24c4-6 6-6 10 0" fill="none" stroke="{clay}" stroke-width="3" stroke-linecap="round"/>'
         ),
+        "surfos-browser": svg_doc(
+            f'<rect x="6" y="8" width="36" height="32" rx="4" fill="{deep}"/>'
+            f'<rect x="6" y="8" width="36" height="8" fill="{accent}"/>'
+            f'<path d="M12 30c4-6 8-6 12 0s8 6 12 0" fill="none" stroke="{paper}" stroke-width="2" stroke-linecap="round"/>'
+        ),
         "surfos-marlin": svg_doc(
             f'<ellipse cx="22" cy="24" rx="12" ry="7" fill="{accent}"/>'
             f'<path d="M34 24 l10 -8 v16z" fill="{deep}"/>'

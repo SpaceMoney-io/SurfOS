@@ -126,7 +126,7 @@ wait_plasma() {
 
 apply_style() {
     local id="$1"
-    surfos-wardrobe --home "$HOME" apply "$id" >>/tmp/surfos-ci-tour.log 2>&1 || fail "wardrobe apply $id"
+    surfos-wardrobe --share /usr/share --home "$HOME" apply "$id" >>/tmp/surfos-ci-tour.log 2>&1 || fail "wardrobe apply $id"
     local scheme theme wall
     case "$id" in
         crest) scheme=SurfOSCrest theme=surfos-crest wall=/usr/share/wallpapers/SurfOSCrest/contents/images/1280x720.png ;;
@@ -386,6 +386,19 @@ shot_command helm "surfos-helm locks; printf '\n'; surfos-helm show"
 shot_command harbor "surfos-harbor list"
 shot_command breakwater-firmware "surfos-breakwater firmware; printf '\n'; surfos-breakwater report"
 shot_command tide "surfos-tide fetch || true"
+shot_command browser-status "surfos-browser --status"
+page="file:///usr/share/surfos/browser/source/start.html"
+if [[ -s /usr/lib/surfos/browser/FALLBACK_BIN ]]; then
+    pkill -f "$(cat /usr/lib/surfos/browser/FALLBACK_BIN)" >/dev/null 2>&1 || true
+fi
+surfos-browser "$page" >>/tmp/surfos-ci-tour.log 2>&1 &
+sleep 3
+signal_shot browser-window
+if [[ -s /usr/lib/surfos/browser/FALLBACK_BIN ]]; then
+    pkill -f "$(cat /usr/lib/surfos/browser/FALLBACK_BIN)" >/dev/null 2>&1 || true
+fi
+pkill -f 'surfos-browser ' >/dev/null 2>&1 || true
+sleep 0.5
 
 pass="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
 data="$HOME/.local/share/surfos/aibot"
