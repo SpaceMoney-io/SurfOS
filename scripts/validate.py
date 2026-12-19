@@ -139,6 +139,14 @@ def main() -> int:
 
     if (ROOT / "os/etc/sddm.conf.d/20-ci-autologin.conf").exists():
         errors.append("CI autologin must not ship in the release tree")
+    live_unit = (ROOT / "os/usr/lib/systemd/system/surfos-live.service").read_text(encoding="utf-8")
+    if any(line.startswith("Conflicts=") for line in live_unit.splitlines()):
+        errors.append("live installer must not conflict with the display manager")
+    if "ConditionKernelCommandLine=surfos.live" not in live_unit:
+        errors.append("live installer must stay off installed boots")
+    build = (ROOT / ".github/workflows/browser-build.yml").read_text(encoding="utf-8")
+    if 'SURFOS_SLICE_MINUTES: "3"' not in build:
+        errors.append("browser compile slices must stop before the runner shutdown")
     if "SURFOS_CI_SCREENS=0" not in (ROOT / "os/Containerfile").read_text(encoding="utf-8"):
         errors.append("CI screenshot mode must default off")
 
