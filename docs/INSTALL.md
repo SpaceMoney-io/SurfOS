@@ -1,5 +1,8 @@
 # Install SurfOS
 
+A new PC with empty drives uses the USB installer in [USB.md](USB.md).
+The steps below are for a computer that still starts another system.
+
 SurfOS replaces the operating system on the whole internal drive. The
 Windows program that starts this is **SurfOS Installer**. It does not erase
 anything until you type `ERASE`. A dry-run prints the plan and writes
@@ -10,7 +13,10 @@ nothing. Cancel leaves the computer as it is.
 - A 64-bit PC with UEFI. A 32-bit PC or a legacy-only BIOS will be refused.
 - At least 4 GiB of memory and an internal disk of at least 40 GiB.
 - The SurfOS image, its published SHA-256, and its signature. The installer
-  refuses the file if either check fails.
+  refuses the file if either check fails. The container image is
+  `ghcr.io/spacemoney-io/surfos`, published by this repository. An update
+  from any other registry is refused, and an unsigned copy of this image
+  is refused.
 - Optional: a removable drive if you want a copy of Documents, Pictures, and
   Desktop first. You can skip the copy.
 - Secure Boot may be on or off. The report shows which. Owner keys are

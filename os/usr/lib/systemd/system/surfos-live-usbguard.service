@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep the SurfOS live boot USB authorized
+ConditionKernelCommandLine=surfos.live
+After=local-fs.target
+Before=usbguard.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/install -m 0600 /etc/usbguard/usbguard-daemon-live.conf /etc/usbguard/usbguard-daemon.conf
+RemainAfterExit=yes
+
+[Install]
+WantedBy=usbguard.service

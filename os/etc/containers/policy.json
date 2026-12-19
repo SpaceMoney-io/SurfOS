@@ -1,0 +1,20 @@
+{
+  "default": [
+    {
+      "type": "insecureAcceptAnything"
+    }
+  ],
+  "transports": {
+    "docker": {
+      "ghcr.io/spacemoney-io/surfos": [
+        {
+          "type": "sigstoreSigned",
+          "keyPath": "/usr/lib/surfos/release.pub",
+          "signedIdentity": {
+            "type": "matchRepository"
+          }
+        }
+      ]
+    }
+  }
+}

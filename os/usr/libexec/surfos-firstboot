@@ -2,6 +2,72 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
+if [[ -f /usr/lib/surfos/ci-unattended ]] && ! grep -qw surfos.live /proc/cmdline 2>/dev/null; then
+    report() { printf '%s\n' "$*" > /dev/ttyS0 || true; }
+    ok=1
+    mode="$(getenforce 2>/dev/null || true)"
+    report "getenforce=${mode}"
+    if [[ "$mode" != "Enforcing" ]]; then
+        report "SURFOS-BOOT-FAIL selinux"
+        ok=0
+    fi
+    unlabeled="$(find /usr /etc /boot -xdev -printf '%Z %p\n' 2>/dev/null | grep unlabeled_t | head -n 20 || true)"
+    if [[ -n "$unlabeled" ]]; then
+        report "$unlabeled"
+        report "unlabeled=fail"
+        report "SURFOS-BOOT-FAIL unlabeled_t"
+        ok=0
+    else
+        report "unlabeled=none"
+    fi
+    relabel="$(restorecon -n -r /usr /etc /boot 2>/dev/null | grep -E 'Would relabel|unlabeled_t' | head -n 40 || true)"
+    if [[ -n "$relabel" ]]; then
+        report "$relabel"
+        report "restorecon=fail"
+        report "SURFOS-BOOT-FAIL restorecon"
+        ok=0
+    else
+        report "restorecon=none"
+    fi
+    status="$(bootc status 2>&1 || true)"
+    report "$status"
+    image_ref="ghcr.io/spacemoney-io/surfos"
+    if [[ -f /usr/lib/surfos/image-ref ]]; then
+        image_ref="$(tr -d ' \n' < /usr/lib/surfos/image-ref)"
+        image_ref="${image_ref%%:*}"
+    fi
+    policy_state="$(python3 - <<'PY'
+import json
+policy = json.load(open("/etc/containers/policy.json", encoding="utf-8"))
+rules = policy.get("transports", {}).get("docker", {}).get("ghcr.io/spacemoney-io/surfos", [])
+text = json.dumps(rules)
+enforcing = bool(rules) and all(rule.get("type") == "sigstoreSigned" for rule in rules)
+enforcing = enforcing and "insecureAcceptAnything" not in text
+print("policy-enforcing" if enforcing else "policy-open")
+PY
+)" || policy_state="policy-open"
+    report "policy=${policy_state}"
+    if printf '%s\n' "$status" | grep -q "$image_ref"; then
+        report "bootc-ref=${image_ref}"
+    else
+        report "bootc-ref=missing"
+        report "SURFOS-BOOT-FAIL bootc-ref"
+        ok=0
+    fi
+    if [[ "$policy_state" != "policy-enforcing" ]]; then
+        report "SURFOS-BOOT-FAIL policy"
+        ok=0
+    fi
+    if [[ "$ok" == "1" ]]; then
+        # QEMU's display keeps the firmware text until this console is written.
+        if [[ -c /dev/tty0 ]]; then
+            printf '\033[2J\033[H' > /dev/tty0 || true
+            printf 'SurfOS\nAuthorized use only. This system has no superuser login.\n\nsurfos login: ' > /dev/tty0 || true
+        fi
+        report "SURFOS-BOOT-OK"
+    fi
+fi
+
 passwd -l root || true
 usermod -s /usr/sbin/nologin root || true
 
@@ -28,6 +94,10 @@ fi
 
 if [[ -x /usr/bin/surfos-breakwater ]]; then
     /usr/bin/surfos-breakwater report --write /var/lib/surfos/breakwater-report.html || true
+fi
+
+if ip -4 route show default 2>/dev/null | grep -q .; then
+    printf '1\n' > /var/lib/surfos/updates-offered || true
 fi
 
 systemctl preset \

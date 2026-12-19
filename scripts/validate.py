@@ -26,6 +26,7 @@ ALLOW_PREFIXES = (
     "docs/INSTALL.md",
     "docs/INSTALLER.md",
     "docs/FIRMWARE.md",
+    "docs/USB.md",
     "components/crates/surfos-installer/",
     "components/crates/surfos-installer-gui/",
     "THIRD_PARTY_LICENSES",
@@ -133,6 +134,18 @@ def main() -> int:
     drift = ROOT / "themes/share/surfos/styles/drift/SCAFFOLD"
     if not crest.is_file() or not lumen.is_file() or not drift.is_file():
         errors.append("theme tree is incomplete")
+
+    usb_ks = (ROOT / "os/installer/usb.ks").read_text(encoding="utf-8")
+    if "clearpart" in usb_ks or "zerombr" in usb_ks:
+        errors.append("shipped installer kickstart wipes before confirmation")
+    release = (ROOT / ".github/workflows/release-iso.yml").read_text(encoding="utf-8")
+    if "SURFOS_CI_INSTALL=1" in release or "ci-unattended" in release:
+        errors.append("release workflow builds the CI-only installer")
+    container = (ROOT / "os/Containerfile").read_text(encoding="utf-8")
+    if 'ARG SURFOS_CI_INSTALL=0' not in container:
+        errors.append("CI install marker must default off")
+    if 'if [ "$SURFOS_CI_INSTALL" = "1" ]' not in container:
+        errors.append("CI install marker must be conditional")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)

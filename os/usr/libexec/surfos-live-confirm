@@ -1,0 +1,595 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# List internal disks and write an install snippet only after ERASE.
+# --apply partitions the chosen disk, formats LUKS2, and installs the signed
+# bootc image. Unattended mode is refused unless this boot is a CI guest with fw_cfg.
+set -euo pipefail
+
+sys_block="${SURFOS_SYS_BLOCK:-/sys/block}"
+stamp="${SURFOS_STAMP:-/tmp/surfos-confirmed.ks}"
+unattended=0
+apply=0
+fw_cfg="${SURFOS_FW_CFG:-/sys/firmware/qemu_fw_cfg/by_name}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --unattended) unattended=1 ;;
+        --apply) apply=1 ;;
+        --stamp) stamp="$2"; shift ;;
+        --sys-block) sys_block="$2"; shift ;;
+        --fw-cfg) fw_cfg="$2"; shift ;;
+        *) echo "unknown argument" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+if [[ "$apply" == "1" && -f /usr/lib/surfos/ci-unattended ]]; then
+    unattended=1
+fi
+
+if [[ "$unattended" == "1" && -z "${SURFOS_SYS_BLOCK:-}" ]]; then
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        modprobe qemu_fw_cfg >/dev/null 2>&1 || true
+        [[ -d "$fw_cfg" ]] && break
+        sleep 1
+    done
+fi
+
+phrase_ok() {
+    [[ "$1" == "ERASE" ]]
+}
+
+valid_account() {
+    [[ "$1" =~ ^[a-z][a-z0-9-]{0,31}$ ]]
+}
+
+valid_pass() {
+    local pass="$1"
+    [[ ${#pass} -ge 8 ]] || return 1
+    [[ "$pass" != *$'\n'* && "$pass" != *'"'* && "$pass" != *'\\'* && "$pass" != *"'"* ]]
+}
+
+skip_name() {
+    local name="$1"
+    [[ "$name" == loop* || "$name" == ram* || "$name" == zram* || "$name" == sr* || "$name" == fd* || "$name" == dm-* ]]
+}
+
+is_blank() {
+    local base="$1" name="$2" child
+    [[ -d "$base" ]] || return 0
+    shopt -s nullglob
+    for child in "$base"/"$name"*; do
+        child="$(basename "$child")"
+        if [[ "$child" != "$name" && "$child" == "$name"* ]]; then
+            local rest="${child#"$name"}"
+            if [[ "$rest" == p* || "$rest" == [0-9]* ]]; then
+                shopt -u nullglob
+                return 1
+            fi
+        fi
+    done
+    shopt -u nullglob
+    return 0
+}
+
+gib() {
+    local bytes="$1"
+    awk -v bytes="$bytes" 'BEGIN { printf "%.1f GiB", bytes / 1024 / 1024 / 1024 }'
+}
+
+read_fw() {
+    local key="$1"
+    local path="$fw_cfg/opt/surfos/${key}/raw"
+    [[ -f "$path" ]] || return 1
+    tr -d '\n' <"$path"
+}
+
+say() {
+    printf '%s\n' "$*"
+    if [[ "${SURFOS_SYS_BLOCK:-/sys/block}" == /sys/block && -c /dev/ttyS0 ]]; then
+        printf '%s\n' "$*" >/dev/ttyS0 || true
+    fi
+}
+
+scan_disks() {
+    names=()
+    models=()
+    bytes=()
+    blanks=()
+    [[ -d "$sys_block" ]] || return 0
+    local base name removable sectors size_bytes model blank
+    for base in "$sys_block"/*; do
+        [[ -e "$base" ]] || continue
+        name="$(basename "$base")"
+        skip_name "$name" && continue
+        [[ -f "$base/size" && -f "$base/removable" ]] || continue
+        removable="$(tr -d ' \n' <"$base/removable")"
+        [[ "$removable" == "0" ]] || continue
+        sectors="$(tr -d ' \n' <"$base/size")"
+        size_bytes=$((sectors * 512))
+        model="unknown disk"
+        if [[ -f "$base/device/model" ]]; then
+            model="$(tr -s ' ' <"$base/device/model" | sed 's/^ //;s/ $//')"
+        fi
+        blank=0
+        if is_blank "$base" "$name"; then
+            blank=1
+        fi
+        names+=("$name")
+        models+=("$model")
+        bytes+=("$size_bytes")
+        blanks+=("$blank")
+    done
+}
+
+declare -a names=() models=() bytes=() blanks=()
+scan_disks
+if [[ ${#names[@]} -eq 0 && "$sys_block" == /sys/block ]]; then
+    for _try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        sleep 2
+        scan_disks
+        [[ ${#names[@]} -gt 0 ]] && break
+    done
+fi
+
+say "SurfOS installer"
+say "This boot does not need a network."
+if [[ -z "${SURFOS_SYS_BLOCK:-}" && -d /run/systemd/system ]]; then
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        systemctl is-active --quiet usbguard.service && break
+        sleep 1
+    done
+    if systemctl is-active --quiet usbguard.service; then
+        say "usbguard=active"
+    else
+        say "usbguard=failed"
+    fi
+    systemctl status usbguard.service --no-pager -l 2>&1 | while IFS= read -r line; do
+        say "$line"
+    done || true
+    journalctl -u usbguard.service -b --no-pager -n 30 2>&1 | while IFS= read -r line; do
+        say "$line"
+    done || true
+    live_usb=ok
+    for dev in /sys/bus/usb/devices/*; do
+        [[ -r "$dev/idVendor" && -r "$dev/authorized" ]] || continue
+        vendor="$(tr -d '[:space:]' < "$dev/idVendor")"
+        [[ "$vendor" == "1d6b" ]] && continue
+        if [[ "$(tr -d '[:space:]' < "$dev/authorized")" != "1" ]]; then
+            live_usb=blocked
+        fi
+    done
+    say "live-usb=${live_usb}"
+fi
+if [[ ${#names[@]} -eq 0 ]]; then
+    say "No internal disk was found."
+    exit 1
+fi
+
+say "Disks:"
+for i in "${!names[@]}"; do
+    state="has partitions"
+    if [[ "${blanks[$i]}" == "1" ]]; then
+        state="blank"
+    fi
+    say "  ${names[$i]}  ${models[$i]}  $(gib "${bytes[$i]}")  ${state}"
+done
+
+account="surfer"
+passphrase=""
+target=""
+
+if [[ "$unattended" == "1" ]]; then
+    if [[ ! -d "$fw_cfg" ]]; then
+        say "refusing unattended install"
+        exit 1
+    fi
+    go="$(read_fw go || true)"
+    if [[ "$go" != "1" ]]; then
+        say "refusing unattended install"
+        exit 1
+    fi
+    account="$(read_fw user || true)"
+    passphrase="$(read_fw pass || true)"
+    target="$(read_fw disk || true)"
+    phrase="ERASE"
+else
+    say ""
+    say "The chosen disk will be erased completely, including every partition."
+    say "Type ERASE to continue. Anything else stops and writes nothing."
+    read -r phrase || true
+    if ! phrase_ok "$phrase"; then
+        say "Not confirmed. Nothing was written."
+        exit 1
+    fi
+    if [[ ${#names[@]} -eq 1 ]]; then
+        target="${names[0]}"
+    else
+        say "Type the disk name to erase."
+        read -r target || true
+    fi
+    say "Account name [${account}]:"
+    read -r typed_account || true
+    if [[ -n "${typed_account}" ]]; then
+        account="$typed_account"
+    fi
+    say "Choose a passphrase of at least 8 characters. It unlocks the disk and the account."
+    read -r passphrase || true
+fi
+
+if ! phrase_ok "${phrase:-}"; then
+    say "Not confirmed. Nothing was written."
+    exit 1
+fi
+if ! valid_account "$account"; then
+    say "Account name is not usable."
+    exit 1
+fi
+if ! valid_pass "$passphrase"; then
+    say "Passphrase was rejected."
+    exit 1
+fi
+
+found=0
+for name in "${names[@]}"; do
+    if [[ "$name" == "$target" ]]; then
+        found=1
+    fi
+done
+if [[ "$found" != "1" ]]; then
+    say "That disk is not an internal target."
+    exit 1
+fi
+
+install -d -m 0700 "$(dirname "$stamp")"
+umask 077
+cat >"$stamp" <<EOF
+zerombr
+clearpart --all --initlabel --drives=${target}
+autopart --type=lvm --encrypted --passphrase=${passphrase} --luks-version=luks2
+user --name=${account} --groups=surfos --password=${passphrase}
+EOF
+say "Confirmed ${target}."
+say "SURFOS-INSTALLER-SCREEN"
+
+if [[ "$apply" != "1" ]]; then
+    exit 0
+fi
+
+apply_install() {
+    local disk="/dev/${target}" esp rootp src kver luks_uuid root_uuid esp_uuid
+    local shim boot mm keyfile=""
+    [[ -b "$disk" ]] || { say "Target disk is missing."; exit 1; }
+    [[ -d "/sys/block/${target}" ]] || { say "Target is not a whole disk."; exit 1; }
+    if findmnt -n -o SOURCE / 2>/dev/null | grep -q "$disk"; then
+        say "Refusing to erase the running system disk."
+        exit 1
+    fi
+
+    if [[ -z "${SURFOS_SYS_BLOCK:-}" && -c /dev/ttyS0 ]]; then
+        exec 2>>/dev/ttyS0
+    fi
+    install_failed=1
+    trap 'say "command failed at line ${LINENO}: ${BASH_COMMAND}"' ERR
+    trap 'code=$?; if [[ "${install_failed}" == 1 ]]; then say "SURFOS-INSTALL-FAIL ${code}"; fi' EXIT
+
+    say "Erasing ${target} and installing SurfOS."
+    # The kernel and initramfs stay on an unencrypted /boot. The root is LUKS2.
+    # The first slice is the BIOS boot partition. GRUB embeds its core image
+    # there on a GPT disk and refuses to install without it. The last slice is
+    # scratch space for unpacking the image. It is not on the root filesystem,
+    # because bootc remounts that filesystem read-only when it finishes, and
+    # it is removed before the machine reboots.
+    local disk_bytes scratch_bytes reserved root_bytes root_mib
+    disk_bytes="$(blockdev --getsize64 "$disk")"
+    scratch_bytes=$((16 * 1024 * 1024 * 1024))
+    reserved=$(( (2 + 512 + 2048) * 1024 * 1024 + scratch_bytes + 8 * 1024 * 1024 ))
+    root_bytes=$((disk_bytes - reserved))
+    if (( root_bytes < 12 * 1024 * 1024 * 1024 )); then
+        say "The disk is too small."
+        exit 1
+    fi
+    root_mib=$((root_bytes / 1024 / 1024))
+    sfdisk --wipe always --wipe-partitions always "$disk" <<EOF
+label: gpt
+size=2MiB, type=21686148-6449-6E6F-744E-656564454649, name=BIOS
+size=512MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ESP
+size=2GiB, type=BC13C2FF-59E6-4262-A352-B275FD6F7172, name=boot
+size=${root_mib}MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=root
+type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=scratch
+EOF
+    blockdev --rereadpt "$disk" || true
+    udevadm settle || true
+    esp=""
+    local bootp="" scratchp=""
+    for _try in 1 2 3 4 5 6 7 8 9 10; do
+        if [[ -b "${disk}p2" && -b "${disk}p3" && -b "${disk}p4" && -b "${disk}p5" ]]; then
+            esp="${disk}p2"
+            bootp="${disk}p3"
+            rootp="${disk}p4"
+            scratchp="${disk}p5"
+            break
+        fi
+        if [[ -b "${disk}2" && -b "${disk}3" && -b "${disk}4" && -b "${disk}5" ]]; then
+            esp="${disk}2"
+            bootp="${disk}3"
+            rootp="${disk}4"
+            scratchp="${disk}5"
+            break
+        fi
+        sleep 0.5
+        udevadm settle || true
+    done
+    [[ -n "$esp" && -n "$bootp" && -n "$scratchp" ]] || { say "Partitions did not appear."; exit 1; }
+
+    say "Formatting the encrypted disk."
+    printf '%s' "$passphrase" | cryptsetup luksFormat --type luks2 --batch-mode \
+        --pbkdf argon2id --pbkdf-memory 131072 --key-file - "$rootp"
+    printf '%s' "$passphrase" | cryptsetup open --key-file - "$rootp" surfos-root
+    if ! mkfs.ext4 -F -O verity -L surfos-root /dev/mapper/surfos-root; then
+        mkfs.ext4 -F -L surfos-root /dev/mapper/surfos-root
+    fi
+    mkfs.ext4 -F -L surfos-boot "$bootp"
+    mkfs.vfat -F 32 -n SURFESP "$esp"
+    mkdir -p /mnt/sysroot
+    mount /dev/mapper/surfos-root /mnt/sysroot
+    mkdir -p /mnt/sysroot/boot
+    mount "$bootp" /mnt/sysroot/boot
+    mkdir -p /mnt/sysroot/boot/efi
+    mount "$esp" /mnt/sysroot/boot/efi
+    # bootc unpacks the image under /var/tmp. The live root is a RAM overlay
+    # and is too small. The scratch partition is a normal filesystem so bootc
+    # can store SELinux labels, and the image helper is not root.
+    mkfs.ext4 -F -L surfos-scratch "$scratchp"
+    scratch_mnt=/mnt/install-scratch
+    mkdir -p "$scratch_mnt"
+    mount -o rw "$scratchp" "$scratch_mnt"
+    chmod 1777 "$scratch_mnt"
+    if command -v chcon >/dev/null 2>&1; then
+        chcon -t tmp_t "$scratch_mnt" || true
+    fi
+    mounted_temps=()
+    for dest in /var/tmp /tmp; do
+        if [[ -L "$dest" ]]; then
+            dest="$(readlink -f "$dest")"
+        fi
+        mkdir -p "$dest"
+        already=0
+        for seen in ${mounted_temps[@]+"${mounted_temps[@]}"}; do
+            if [[ "$seen" == "$dest" ]]; then
+                already=1
+            fi
+        done
+        if [[ "$already" == "0" ]]; then
+            mount --bind "$scratch_mnt" "$dest"
+            mounted_temps+=("$dest")
+        fi
+        chmod 1777 "$dest"
+    done
+    export TMPDIR=/var/tmp
+    probe=/var/tmp/.surfos-label-test
+    touch "$probe"
+    chcon -t tmp_t "$probe"
+    rm -f "$probe"
+    if id nobody >/dev/null 2>&1; then
+        runuser -u nobody -- touch /var/tmp/.surfos-nobody-test
+        rm -f /var/tmp/.surfos-nobody-test
+    fi
+    say "Scratch directory is writable."
+
+    local archive="" candidate live_mount image_ref deploy origin entry
+    local initrd_rel initrd_path kver
+    for candidate in /run/initramfs/live/images/surfos.oci; do
+        if [[ -f "$candidate" ]]; then
+            archive="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$archive" ]]; then
+        live_mount="$(findmnt -n -o TARGET -S LABEL=SURFOS | head -n 1 || true)"
+        if [[ -n "$live_mount" && -f "${live_mount}/images/surfos.oci" ]]; then
+            archive="${live_mount}/images/surfos.oci"
+        fi
+    fi
+    [[ -n "$archive" ]] || { say "The install image is not on this disc."; exit 1; }
+
+    image_ref="ghcr.io/spacemoney-io/surfos:0.1.0"
+    if [[ -f /usr/lib/surfos/image-ref ]]; then
+        image_ref="$(tr -d ' \n' < /usr/lib/surfos/image-ref)"
+    fi
+    luks_uuid="$(cryptsetup luksUUID "$rootp")"
+    root_uuid="$(blkid -s UUID -o value /dev/mapper/surfos-root)"
+    boot_uuid="$(blkid -s UUID -o value "$bootp")"
+    say "Installing the signed image."
+    # The live system is not in the install_t domain. Permissive mode is
+    # limited to this installer. The installed system boots enforcing.
+    if command -v setenforce >/dev/null 2>&1; then
+        setenforce 0 || true
+    fi
+    say "Live SELinux mode: $(getenforce 2>/dev/null || echo unknown)"
+    bootc_args=(
+        install to-filesystem
+        --source-imgref "oci-archive:${archive}"
+        --target-imgref "${image_ref}"
+        --skip-fetch-check
+        --generic-image
+        --root-mount-spec "UUID=${root_uuid}"
+        --boot-mount-spec "UUID=${boot_uuid}"
+        --karg "root=UUID=${root_uuid}"
+        --karg "rd.luks.uuid=${luks_uuid}"
+        --karg "rd.luks.options=discard"
+        --karg "systemd.gpt_auto=0"
+        --karg "console=ttyS0,115200"
+        --karg "console=tty0"
+    )
+    if [[ -f /usr/lib/surfos/ci-unattended ]]; then
+        bootc_args+=(
+            --karg "plymouth.enable=0"
+            --karg "nomodeset"
+            --karg "systemd.unit=multi-user.target"
+        )
+    fi
+    if bootc install to-filesystem --help 2>&1 | grep -q -- '--skip-finalize'; then
+        bootc_args+=(--skip-finalize)
+    fi
+    BOOTC_SETENFORCE0_FALLBACK=1 bootc "${bootc_args[@]}" /mnt/sysroot 2>&1 | tee -a /dev/ttyS0
+    # tee's success must not hide a failed install.
+    [[ "${PIPESTATUS[0]}" -eq 0 ]]
+    mount -o remount,rw /mnt/sysroot || true
+    mount -o remount,rw /mnt/sysroot/boot || true
+
+    shopt -s nullglob
+    origins=(/mnt/sysroot/ostree/deploy/*/deploy/*.origin)
+    shopt -u nullglob
+    if [[ ${#origins[@]} -eq 0 ]]; then
+        say "The bootc deployment is missing."
+        find /mnt/sysroot/ostree -maxdepth 5 -printf '%y %p\n' 2>/dev/null | head -n 80 | while IFS= read -r line; do
+            say "  $line"
+        done || true
+        exit 1
+    fi
+    origin="${origins[0]}"
+    deploy="${origin%.origin}"
+    [[ -d "$deploy" && -d "${deploy}/etc" ]] || { say "The bootc deployment is missing."; exit 1; }
+    [[ -n "$origin" && -f "$origin" ]] || { say "The bootc origin is missing."; exit 1; }
+    say "Image origin: $(tr '\n' ' ' < "$origin")"
+    # The EFI partition is FAT and cannot store a label per file. Mounting it
+    # with one context keeps /boot/efi from showing up as unlabeled.
+    fstab="${deploy}/etc/fstab"
+    esp_uuid="$(blkid -s UUID -o value "$esp")"
+    efi_opts="umask=0077,shortname=winnt,context=system_u:object_r:boot_t:s0"
+    if [[ -f "$fstab" ]] && grep -q '[[:space:]]/boot/efi[[:space:]]' "$fstab"; then
+        python3 - "$fstab" "$efi_opts" <<'PY'
+import sys
+path, opts = sys.argv[1:]
+lines = open(path, encoding="utf-8").read().splitlines()
+out = []
+for line in lines:
+    parts = line.split()
+    if len(parts) >= 4 and parts[1] == "/boot/efi" and not line.lstrip().startswith("#"):
+        if "context=" not in parts[3]:
+            parts[3] = parts[3] + ",context=system_u:object_r:boot_t:s0"
+        line = " ".join(parts)
+    out.append(line)
+open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
+PY
+    else
+        printf 'UUID=%s /boot/efi vfat %s 0 2\n' "$esp_uuid" "$efi_opts" >> "$fstab"
+    fi
+    prefix="${image_ref%%:*}"
+    if ! grep -q "$prefix" "$origin"; then
+        say "The signed image ref is missing."
+        exit 1
+    fi
+
+    # Ostree keeps /var and /home as symlinks to the sysroot. Creating the
+    # account through the host path follows those symlinks. A chroot would not.
+    var_target="$(readlink -f "${deploy}/var" || true)"
+    if [[ -n "$var_target" ]]; then
+        mkdir -p "${var_target}/home" "${var_target}/roothome" "${var_target}/tmp"
+    fi
+    if ! grep -q '^surfos:' "${deploy}/etc/group"; then
+        groupadd --prefix "$deploy" --system surfos
+    fi
+    if grep -q "^${account}:" "${deploy}/etc/passwd"; then
+        usermod --prefix "$deploy" -a -G surfos "$account"
+    else
+        useradd --prefix "$deploy" -m -G surfos -s /bin/bash "$account"
+    fi
+    pass_hash="$(printf '%s' "$passphrase" | openssl passwd -6 -stdin)"
+    usermod --prefix "$deploy" -p "$pass_hash" "$account"
+
+    if [[ -f "${deploy}/usr/lib/surfos/ci-unattended" ]]; then
+        keyfile="${deploy}/etc/surfos-ci.key"
+        dd if=/dev/urandom of="$keyfile" bs=64 count=1 status=none
+        chmod 0400 "$keyfile"
+        printf '%s' "$passphrase" | cryptsetup luksAddKey --key-file=- "$rootp" "$keyfile"
+        printf 'surfos UUID=%s /etc/surfos-ci.key luks,discard\n' "$luks_uuid" > "${deploy}/etc/crypttab"
+        mkdir -p "${deploy}/etc/dracut.conf.d"
+        printf 'install_items+=" /etc/surfos-ci.key "\nadd_dracutmodules+=" crypt "\n' > "${deploy}/etc/dracut.conf.d/40-ci-key.conf"
+    else
+        printf 'surfos UUID=%s none luks,discard\n' "$luks_uuid" > "${deploy}/etc/crypttab"
+    fi
+    chmod 0644 "${deploy}/etc/crypttab"
+    contexts="${deploy}/etc/selinux/targeted/contexts/files/file_contexts"
+    if [[ -f "$contexts" ]] && command -v setfiles >/dev/null 2>&1; then
+        say "Labeling the installed system."
+        setfiles -F -r "$deploy" "$contexts" "${deploy}/usr" "${deploy}/etc" || say "Some files in the deployment could not be labeled."
+        setfiles -F -r /mnt/sysroot "$contexts" /mnt/sysroot/boot || say "Some boot files could not be labeled."
+        say "Labels written."
+    elif command -v restorecon >/dev/null 2>&1; then
+        restorecon -R "${deploy}/etc" /mnt/sysroot/boot || true
+    fi
+
+    entry="$(find /mnt/sysroot/boot/loader/entries -name '*.conf' -type f 2>/dev/null | head -n 1 || true)"
+    [[ -n "$entry" ]] || { say "The bootloader entry is missing."; exit 1; }
+    initrd_rel="$(awk '$1 == "initrd" { print $2; exit }' "$entry")"
+    [[ -n "$initrd_rel" ]] || { say "The initramfs path is missing."; exit 1; }
+    case "$initrd_rel" in
+        /boot/*) initrd_path="/mnt/sysroot${initrd_rel}" ;;
+        /*) initrd_path="/mnt/sysroot/boot${initrd_rel}" ;;
+        *) initrd_path="/mnt/sysroot/boot/${initrd_rel}" ;;
+    esac
+    kver="$(ls "${deploy}/usr/lib/modules")"
+    kver="${kver%%$'\n'*}"
+    [[ -n "$kver" ]] || { say "The image has no kernel."; exit 1; }
+    if [[ ! -d "/usr/lib/modules/${kver}" ]]; then
+        kver="$(uname -r)"
+    fi
+    say "Building the encrypted boot image. kver=${kver-} scratch=${scratch_mnt:-/mnt/install-scratch}"
+    # The live system is this image, so its dracut matches the installed kernel.
+    scratch_dir="${scratch_mnt:-/mnt/install-scratch}"
+    dracut_args=(--force --no-hostonly --add crypt --kver "$kver" --tmpdir "$scratch_dir")
+    if [[ -f "${deploy}/etc/crypttab" ]]; then
+        dracut_args+=(--include "${deploy}/etc/crypttab" /etc/crypttab)
+    fi
+    if [[ -f "${deploy}/etc/surfos-ci.key" ]]; then
+        dracut_args+=(--include "${deploy}/etc/surfos-ci.key" /etc/surfos-ci.key)
+    fi
+    dracut_log="$scratch_dir/dracut.log"
+    set +e
+    dracut "${dracut_args[@]}" "$scratch_dir/surfos-initrd.img" >"$dracut_log" 2>&1
+    dracut_status=$?
+    set -e
+    if [[ "$dracut_status" -ne 0 ]]; then
+        say "The encrypted boot image failed (${dracut_status})."
+        if [[ -f "$dracut_log" ]]; then
+            tail -n 40 "$dracut_log" | while IFS= read -r line; do
+                say "  $line"
+            done
+        else
+            say "  dracut wrote no log."
+        fi
+        exit 1
+    fi
+    cp -a "$scratch_dir/surfos-initrd.img" "$initrd_path"
+    rm -f "$scratch_dir/surfos-initrd.img"
+
+    sync
+    if [[ ${#mounted_temps[@]} -gt 0 ]]; then
+        for dest in "${mounted_temps[@]}"; do
+            umount -l "$dest" || true
+        done
+    fi
+    if [[ -n "${scratch_mnt:-}" ]]; then
+        umount -l "$scratch_mnt" || true
+    fi
+    umount /mnt/sysroot/boot/efi || say "The EFI partition is still mounted."
+    umount /mnt/sysroot/boot || say "The boot partition is still mounted."
+    umount /mnt/sysroot || say "The root filesystem is still mounted."
+    cryptsetup close surfos-root || say "The encrypted disk is still open."
+    sync
+    # The unpack partition is no longer mounted. Removing it can fail while
+    # the kernel still holds the disk, and the installed system boots either way.
+    if ! sfdisk --delete "$disk" 5; then
+        say "The scratch partition is still on the disk."
+    fi
+    sync
+    install_failed=0
+    say "SURFOS-INSTALL-OK"
+    if [[ ! -f /usr/lib/surfos/ci-unattended ]]; then
+        systemctl reboot || true
+    fi
+}
+
+apply_install
