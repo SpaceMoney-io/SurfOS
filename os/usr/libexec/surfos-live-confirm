@@ -523,6 +523,46 @@ PY
 
     entry="$(find /mnt/sysroot/boot/loader/entries -name '*.conf' -type f 2>/dev/null | head -n 1 || true)"
     [[ -n "$entry" ]] || { say "The bootloader entry is missing."; exit 1; }
+    # ostree writes the menu title from /usr/lib/os-release and appends
+    # the deployment index. The boot entry itself is not a signed binary.
+    for boot_entry in /mnt/sysroot/boot/loader/entries/*.conf; do
+        [[ -f "$boot_entry" ]] || continue
+        sed -i 's/^title .*/title SurfOS/' "$boot_entry"
+        boot_title="$(sed -n 's/^title //p' "$boot_entry" | head -n 1)"
+        say "boot-title=${boot_title}"
+    done
+    if command -v restorecon >/dev/null 2>&1; then
+        restorecon -R /mnt/sysroot/boot/loader/entries || true
+    fi
+    # The stock menu lasts one second. Leave it up long enough to read.
+    while IFS= read -r grub_cfg; do
+        [[ -n "$grub_cfg" ]] || continue
+        sed -i 's/^set timeout=.*/set timeout=15/' "$grub_cfg"
+    done < <(find /mnt/sysroot/boot -type f -name '*.cfg' -exec grep -l '^set timeout=' {} + 2>/dev/null || true)
+    # BIOS GRUB draws the menu before custom.cfg is sourced, and it does not
+    # use the serial console unless the config asks first. The signed GRUB
+    # binary is unchanged.
+    while IFS= read -r grub_cfg; do
+        [[ -n "$grub_cfg" ]] || continue
+        if ! grep -q 'terminal_output serial console' "$grub_cfg"; then
+            tmp_cfg="${grub_cfg}.surfos"
+            {
+                printf '%s\n' \
+                    'if [ "${grub_platform}" = "pc" ]; then' \
+                    '  insmod serial' \
+                    '  insmod terminal' \
+                    '  serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1' \
+                    '  terminal_input serial console' \
+                    '  terminal_output serial console' \
+                    'fi'
+                cat "$grub_cfg"
+            } > "$tmp_cfg"
+            mv "$tmp_cfg" "$grub_cfg"
+        fi
+    done < <(find /mnt/sysroot/boot -type f -name '*.cfg' -exec grep -l '^blscfg$' {} + 2>/dev/null || true)
+    if command -v restorecon >/dev/null 2>&1; then
+        restorecon -R /mnt/sysroot/boot || true
+    fi
     initrd_rel="$(awk '$1 == "initrd" { print $2; exit }' "$entry")"
     [[ -n "$initrd_rel" ]] || { say "The initramfs path is missing."; exit 1; }
     case "$initrd_rel" in
