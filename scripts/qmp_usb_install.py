@@ -298,7 +298,10 @@ def main() -> None:
             if b"usbguard=failed" in text:
                 tail = text[-4000:].decode("utf-8", "replace")
                 raise SystemExit(f"{args.name} usbguard failed on the live installer\n{tail}")
-            if b"SurfOS installer" in text and b"usbguard=active" in text:
+            if b"live-usb=blocked" in text:
+                tail = text[-4000:].decode("utf-8", "replace")
+                raise SystemExit(f"{args.name} usbguard blocked the live boot USB\n{tail}")
+            if b"SurfOS installer" in text and b"usbguard=active" in text and b"live-usb=ok" in text:
                 seen = True
                 break
             time.sleep(2)
@@ -324,7 +327,7 @@ def main() -> None:
             if b"SURFOS-INSTALL-OK" in text:
                 shot(client, args.work, args.shots, f"{args.name}-installed")
                 break
-            if b"SURFOS-INSTALL-FAIL" in text or b"deployment is missing" in text:
+            if b"SQUASHFS error" in text or b"SURFOS-INSTALL-FAIL" in text or b"deployment is missing" in text:
                 tail = text[-4000:].decode("utf-8", "replace")
                 raise SystemExit(f"installer failed\n{tail}")
             time.sleep(5)

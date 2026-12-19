@@ -98,7 +98,7 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
     printf '1\n' > /usr/share/surfos/telemetry-disabled \
     && mkdir -p /usr/lib/surfos /var/lib/surfos/breakwater /var/lib/surfos/tide /etc/usbguard/rules.d /var/log/usbguard \
     && chmod 0700 /var/log/usbguard /etc/usbguard /etc/usbguard/rules.d \
-    && chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/rules.conf \
+    && chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/usbguard-daemon-live.conf /etc/usbguard/rules.conf \
     && getent group surfos >/dev/null || groupadd --system surfos \
     && if [ -s /run/secrets/surfos-pass ]; then \
          useradd --create-home --groups surfos --shell /bin/bash surfer \
@@ -126,7 +126,7 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
     && ln -sfn /usr/lib/systemd/system/graphical.target /etc/systemd/system/default.target \
     && ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/display-manager.service \
     && ln -sfn /usr/lib/systemd/system/sddm.service /etc/systemd/system/graphical.target.wants/sddm.service \
-    && for unit in nftables.service usbguard.service surfos-breakwater.service surfos-firstboot.service surfos-decoy.service surfos-live.service auditd.service chronyd.service; do \
+    && for unit in nftables.service usbguard.service surfos-breakwater.service surfos-firstboot.service surfos-decoy.service surfos-live.service surfos-live-usbguard.service auditd.service chronyd.service; do \
          ln -sfn "/usr/lib/systemd/system/${unit}" "/etc/systemd/system/multi-user.target.wants/${unit}"; \
        done \
     && ln -sfn /usr/lib/systemd/system/surfos-tide.timer /etc/systemd/system/timers.target.wants/surfos-tide.timer \

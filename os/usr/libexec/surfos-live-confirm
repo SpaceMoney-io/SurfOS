@@ -150,6 +150,16 @@ if [[ -z "${SURFOS_SYS_BLOCK:-}" && -d /run/systemd/system ]]; then
     journalctl -u usbguard.service -b --no-pager -n 30 2>&1 | while IFS= read -r line; do
         say "$line"
     done || true
+    live_usb=ok
+    for dev in /sys/bus/usb/devices/*; do
+        [[ -r "$dev/idVendor" && -r "$dev/authorized" ]] || continue
+        vendor="$(tr -d '[:space:]' < "$dev/idVendor")"
+        [[ "$vendor" == "1d6b" ]] && continue
+        if [[ "$(tr -d '[:space:]' < "$dev/authorized")" != "1" ]]; then
+            live_usb=blocked
+        fi
+    done
+    say "live-usb=${live_usb}"
 fi
 if [[ ${#names[@]} -eq 0 ]]; then
     say "No internal disk was found."
