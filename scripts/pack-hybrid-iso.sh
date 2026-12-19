@@ -66,8 +66,11 @@ live_opts="root=live:CDLABEL=SURFOS rd.live.image rd.live.overlay.overlayfs=1 rd
 # BIOS GRUB uses linux/initrd. The signed EFI GRUB must use linuxefi so the
 # Secure Boot firmware can hand the signed kernel a clean memory map.
 cat > "$stage/grub-bios.cfg" <<EOF
+serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1
+terminal_input serial console
+terminal_output serial console
 search --label --set=root SURFOS
-set timeout=5
+set timeout=15
 set default=0
 menuentry "Install SurfOS" {
   linux /images/vmlinuz ${live_opts}
@@ -76,7 +79,7 @@ menuentry "Install SurfOS" {
 EOF
 cat > "$stage/grub.cfg" <<EOF
 search --label --set=root SURFOS
-set timeout=5
+set timeout=15
 set default=0
 menuentry "Install SurfOS" {
   linuxefi /images/vmlinuz ${live_opts}
@@ -88,7 +91,7 @@ mkdir -p "$stage/iso/EFI/fedora"
 cp -a "$stage/grub.cfg" "$stage/iso/EFI/BOOT/grub.cfg"
 cp -a "$stage/grub.cfg" "$stage/iso/EFI/fedora/grub.cfg"
 
-image_mods=(biosdisk iso9660 normal linux search search_fs_file configfile part_gpt part_msdos fat test echo cat reboot gzio)
+image_mods=(biosdisk iso9660 normal linux search search_fs_file configfile part_gpt part_msdos fat test echo cat reboot gzio serial terminal)
 if [[ -f "$grub_lib/search_label.mod" ]]; then
     image_mods+=(search_label)
 fi

@@ -163,21 +163,20 @@ def capture_menu(
     seconds: float,
 ) -> None:
     deadline = time.time() + seconds
-    seen = ""
     serial_from = len(serial.read_bytes())
     while time.time() < deadline:
-        shot(client, work, shots, name)
-        png = shots / f"{name}.png"
         fresh = serial.read_bytes()[serial_from:].decode("utf-8", "replace")
-        text = ocr_png(png) + "\n" + fresh
-        seen = text
-        if reject and reject in text:
-            raise SystemExit(f"{name} still shows {reject}\n{text[-2000:]}")
-        if expect in text:
+        if reject and reject in fresh:
+            shot(client, work, shots, name)
+            raise SystemExit(f"{name} still shows {reject}\n{fresh[-2000:]}")
+        if expect in fresh:
+            shot(client, work, shots, name)
             print(f"{name}: found {expect}")
             return
-        time.sleep(0.4)
-    raise SystemExit(f"{name} did not show {expect}\n{seen[-2000:]}")
+        time.sleep(0.2)
+    fresh = serial.read_bytes()[serial_from:].decode("utf-8", "replace")
+    shot(client, work, shots, name)
+    raise SystemExit(f"{name} did not show {expect}\n{fresh[-2000:]}")
 
 
 def shot(client: Qmp, work: Path, dest: Path, name: str) -> None:
@@ -339,7 +338,7 @@ def main() -> None:
             args.work,
             args.shots,
             f"{args.name}-usb-menu",
-            "Install SurfOS",
+            "*Install SurfOS",
             "Fedora Linux",
             45,
         )
@@ -408,7 +407,7 @@ def main() -> None:
             args.work,
             args.shots,
             f"{args.name}-boot-menu",
-            "SurfOS",
+            "*SurfOS",
             "Fedora Linux",
             90,
         )
