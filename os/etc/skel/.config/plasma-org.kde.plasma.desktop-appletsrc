@@ -1,10 +1,10 @@
 [Containments][1]
-activityId=
+activityId=7f3c1a20-5b14-4c0e-9a6d-000000000001
 formfactor=2
 immutability=1
 lastScreen=0
 location=4
-plugin=org.kde.plasma.panel
+plugin=org.kde.panel
 wallpaperplugin=org.kde.image
 
 [Containments][1][Applets][2]
@@ -27,9 +27,12 @@ plugin=org.kde.plasma.systemtray
 AppletOrder=2;3;4
 
 [Containments][2]
+activityId=7f3c1a20-5b14-4c0e-9a6d-000000000001
 formfactor=0
 immutability=1
-plugin=org.kde.desktopcontainment
+lastScreen=0
+location=0
+plugin=org.kde.plasma.folder
 wallpaperplugin=org.kde.image
 
 [Containments][2][Wallpaper][org.kde.image][General]

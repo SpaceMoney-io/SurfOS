@@ -100,10 +100,6 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
     && chmod 0700 /var/log/usbguard /etc/usbguard /etc/usbguard/rules.d \
     && chmod 0600 /etc/usbguard/usbguard-daemon.conf /etc/usbguard/usbguard-daemon-live.conf /etc/usbguard/rules.conf \
     && getent group surfos >/dev/null || groupadd --system surfos \
-    && if [ -s /run/secrets/surfos-pass ]; then \
-         useradd --create-home --groups surfos --shell /bin/bash surfer \
-         && printf 'surfer:%s\n' "$(cat /run/secrets/surfos-pass)" | chpasswd; \
-       fi \
     && if [ "$SURFOS_DEVELOPER" = "1" ]; then \
          printf '1\n' > /usr/lib/surfos/developer-mode; \
          dnf -y install gcc git podman toolbox && dnf -y clean all; \
@@ -131,12 +127,17 @@ RUN --mount=type=secret,id=surfos-pass,required=false \
        done \
     && ln -sfn /usr/lib/systemd/system/surfos-tide.timer /etc/systemd/system/timers.target.wants/surfos-tide.timer \
     && if [ "$SURFOS_CI_SCREENS" = "1" ]; then \
-         dnf -y install qutebrowser qt6-qttools spectacle && dnf -y clean all; \
+         dnf -y install qutebrowser qt6-qttools spectacle mesa-dri-drivers xdotool \
+             xorg-x11-server-Xorg plasma-workspace-x11 kwin-x11 && dnf -y clean all; \
          cp -a /tmp/ci-screens/etc/. /etc/; \
          cp -a /tmp/ci-screens/usr/. /usr/; \
          rm -f /usr/share/surfos/require-secure-boot; \
          chmod 0755 /usr/libexec/surfos-ci-tour /usr/libexec/surfos-ci-mount; \
          ln -sfn /usr/lib/systemd/system/surfos-ci-share.service /etc/systemd/system/graphical.target.wants/surfos-ci-share.service; \
+       fi \
+    && if [ -s /run/secrets/surfos-pass ]; then \
+         useradd --create-home --groups surfos --shell /bin/bash surfer \
+         && printf 'surfer:%s\n' "$(cat /run/secrets/surfos-pass)" | chpasswd; \
        fi \
     && rm -rf /tmp/ci-screens \
     && /usr/libexec/install-aibot.sh \

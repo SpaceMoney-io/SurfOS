@@ -189,9 +189,7 @@ def qemu_command(accel: str, qcow: Path, work: Path) -> list[str]:
         "-display",
         "none",
         "-vga",
-        "none",
-        "-device",
-        "virtio-vga",
+        "std",
         "-qmp",
         f"unix:{work / 'qmp.sock'},server=on,wait=off",
         "-serial",
@@ -214,6 +212,109 @@ def qemu_command(accel: str, qcow: Path, work: Path) -> list[str]:
 def start_qemu(command: list[str], log_path: Path) -> subprocess.Popen:
     log = log_path.open("ab")
     return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+
+
+def png_rgb(data: bytes) -> tuple[int, int, bytes]:
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise SystemExit("screenshot is not a png")
+    pos = 8
+    width = height = color = 0
+    interlace = 1
+    idat = b""
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        tag = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        if tag == b"IHDR":
+            width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+            if depth != 8 or interlace != 0 or color not in (2, 6):
+                raise SystemExit(f"unsupported png depth={depth} color={color}")
+        elif tag == b"IDAT":
+            idat += chunk
+        elif tag == b"IEND":
+            break
+        pos += 12 + length
+    raw = zlib.decompress(idat)
+    channels = 3 if color == 2 else 4
+    stride = width * channels
+
+    def paeth(left: int, up: int, upper_left: int) -> int:
+        estimate = left + up - upper_left
+        if abs(estimate - left) <= abs(estimate - up) and abs(estimate - left) <= abs(estimate - upper_left):
+            return left
+        if abs(estimate - up) <= abs(estimate - upper_left):
+            return up
+        return upper_left
+
+    out = bytearray(width * height * 3)
+    prev = bytearray(stride)
+    index = 0
+    for y in range(height):
+        filt = raw[index]
+        index += 1
+        row = bytearray(raw[index : index + stride])
+        index += stride
+        for x in range(stride):
+            left = row[x - channels] if x >= channels else 0
+            up = prev[x]
+            upper_left = prev[x - channels] if x >= channels else 0
+            value = row[x]
+            if filt == 1:
+                value = (value + left) & 255
+            elif filt == 2:
+                value = (value + up) & 255
+            elif filt == 3:
+                value = (value + ((left + up) // 2)) & 255
+            elif filt == 4:
+                value = (value + paeth(left, up, upper_left)) & 255
+            row[x] = value
+        prev = row
+        for x in range(width):
+            start = (y * width + x) * 3
+            src = x * channels
+            out[start : start + 3] = row[src : src + 3]
+    return width, height, bytes(out)
+
+
+def average_hash(pixels: bytes, width: int, height: int, cells: int = 32) -> int:
+    values: list[float] = []
+    for y in range(cells):
+        y0 = y * height // cells
+        y1 = max(y0 + 1, (y + 1) * height // cells)
+        ystep = max(1, (y1 - y0) // 4)
+        for x in range(cells):
+            x0 = x * width // cells
+            x1 = max(x0 + 1, (x + 1) * width // cells)
+            xstep = max(1, (x1 - x0) // 4)
+            total = 0
+            count = 0
+            for sy in range(y0, y1, ystep):
+                for sx in range(x0, x1, xstep):
+                    offset = (sy * width + sx) * 3
+                    total += pixels[offset] + pixels[offset + 1] + pixels[offset + 2]
+                    count += 1
+            values.append(total / max(1, count))
+    mean = sum(values) / len(values)
+    bits = 0
+    for index, value in enumerate(values):
+        if value >= mean:
+            bits |= 1 << index
+    return bits
+
+
+def black_ratio(pixels: bytes) -> float:
+    dark = 0
+    samples = 0
+    step = max(3, (len(pixels) // 3 // 8000) * 3)
+    for offset in range(0, len(pixels) - 2, step):
+        samples += 1
+        if pixels[offset] + pixels[offset + 1] + pixels[offset + 2] < 36:
+            dark += 1
+    return dark / max(1, samples)
+
+
+def hamming(left: int, right: int) -> int:
+    return (left ^ right).bit_count()
 
 
 def capture(ppm: Path, png: Path, client: Qmp) -> None:
@@ -251,6 +352,8 @@ def main() -> None:
     typed = False
     pending: set[str] = set(SHOTS)
     seen: set[str] = set()
+    previous_hash: int | None = None
+    earlier: list[tuple[str, int]] = []
     deadline = time.time() + 50 * 60
     serial_pos = 0
     try:
@@ -295,21 +398,40 @@ def main() -> None:
                 ppm = logs / f"{name}.ppm"
                 png = shots / f"{name}.png"
                 guest_png = share / f"{name}.png"
-                if guest_png.is_file() and guest_png.stat().st_size > 1000:
+                last_error = "blank"
+                for _ in range(4):
+                    try:
+                        capture(ppm, png, client)
+                        last_error = ""
+                        break
+                    except SystemExit as exc:
+                        last_error = str(exc)
+                        time.sleep(3)
+                if last_error and guest_png.is_file() and guest_png.stat().st_size > 8000:
                     png.write_bytes(guest_png.read_bytes())
                     print(f"captured {png.name} from the guest", flush=True)
-                else:
-                    last_error = "blank"
-                    for _ in range(4):
-                        try:
-                            capture(ppm, png, client)
-                            last_error = ""
-                            break
-                        except SystemExit as exc:
-                            last_error = str(exc)
-                            time.sleep(3)
-                    if last_error:
-                        raise SystemExit(last_error)
+                    last_error = ""
+                if last_error:
+                    raise SystemExit(last_error)
+                width, height, pixels = png_rgb(png.read_bytes())
+                if black_ratio(pixels) > 0.90:
+                    raise SystemExit(f"{png.name} is still the splash or a blank screen")
+                digest = average_hash(pixels, width, height)
+                if previous_hash is not None:
+                    distance = hamming(previous_hash, digest)
+                    print(f"hash distance {png.name} {distance}", flush=True)
+                    if distance < 24:
+                        raise SystemExit(
+                            f"{png.name} looks like the previous screenshot (distance {distance})"
+                        )
+                for older_name, older_hash in earlier:
+                    distance = hamming(older_hash, digest)
+                    if distance < 8:
+                        raise SystemExit(
+                            f"{png.name} matches {older_name} (distance {distance})"
+                        )
+                earlier.append((name, digest))
+                previous_hash = digest
                 (share / f"acked-{name}").write_text("1\n", encoding="utf-8")
                 pending.remove(name)
                 seen.discard(name)
