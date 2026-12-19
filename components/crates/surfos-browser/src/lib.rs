@@ -594,6 +594,14 @@ pub fn sandbox_argv(plan: &LaunchPlan) -> Result<Vec<String>, LaunchError> {
         "/tmp".into(),
         "--tmpfs".into(),
         "/run".into(),
+    ];
+    // The tmpfs hides the host X11 socket. Bind it back so an X11 session can paint.
+    if Path::new("/tmp/.X11-unix").exists() {
+        argv.push("--ro-bind".into());
+        argv.push("/tmp/.X11-unix".into());
+        argv.push("/tmp/.X11-unix".into());
+    }
+    argv.extend([
         "--dir".into(),
         "/run/surfos-runtime".into(),
         "--ro-bind".into(),
@@ -608,7 +616,7 @@ pub fn sandbox_argv(plan: &LaunchPlan) -> Result<Vec<String>, LaunchError> {
         "--symlink".into(),
         "usr/lib64".into(),
         "/lib64".into(),
-    ];
+    ]);
     for (src, dest) in &plan.ro_binds {
         if path_has_newline(src) || path_has_newline(dest) {
             return Err(LaunchError::Denied);
@@ -647,8 +655,15 @@ pub fn sandbox_argv(plan: &LaunchPlan) -> Result<Vec<String>, LaunchError> {
         "XDG_RUNTIME_DIR".into(),
         "/run/surfos-runtime".into(),
         "--setenv".into(),
-        "MOZ_ENABLE_WAYLAND".into(),
+        "LIBGL_ALWAYS_SOFTWARE".into(),
         "1".into(),
+    ]);
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        argv.push("--setenv".into());
+        argv.push("MOZ_ENABLE_WAYLAND".into());
+        argv.push("1".into());
+    }
+    argv.extend([
         "--chdir".into(),
         "/home/surfos".into(),
         "--".into(),
@@ -760,7 +775,9 @@ user_pref(\"browser.aboutwelcome.enabled\", false);\n\
 user_pref(\"browser.newtabpage.enabled\", false);\n\
 user_pref(\"browser.shell.checkDefaultBrowser\", false);\n\
 user_pref(\"termsofuse.bypassNotification\", true);\n\
-user_pref(\"datareporting.policy.dataSubmissionPolicyBypassNotification\", true);\n"
+user_pref(\"datareporting.policy.dataSubmissionPolicyBypassNotification\", true);\n\
+user_pref(\"gfx.webrender.software\", true);\n\
+user_pref(\"layers.acceleration.disabled\", true);\n"
         ),
     )
     .map_err(|_| LaunchError::Io)?;
@@ -1052,6 +1069,7 @@ mod tests {
         let prefs = fs::read_to_string(session.join("profile/user.js")).unwrap();
         assert!(prefs.contains("termsofuse.bypassNotification"));
         assert!(prefs.contains("start.html"));
+        assert!(prefs.contains("gfx.webrender.software"));
         destroy_session(&session).unwrap();
         assert!(!session.exists());
         assert!(destroy_session(Path::new("/")).is_err());
