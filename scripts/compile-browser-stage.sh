@@ -68,10 +68,15 @@ if [[ ! -f "$wasi_sysroot/include/string.h" || ! -d "$wasi_sysroot/lib/wasm32-wa
     exit 1
 fi
 cxx_lib="$wasi_sysroot/lib/wasm32-wasip1"
-for lib in libc++.a libc++abi.a libc++experimental.a libunwind.a; do
-    if [[ ! -e "$cxx_lib/$lib" && -e "$cxx_lib/eh/$lib" ]]; then
-        ln -s "eh/$lib" "$cxx_lib/$lib"
+# Firefox builds the RLBox wasm libraries with exceptions off. The eh
+# archives need the wasm exception runtime and fail the link. Clang looks
+# in this directory before noeh/, so publish the noeh archives here.
+for lib in libc++.a libc++abi.a libc++experimental.a; do
+    if [[ ! -e "$cxx_lib/noeh/$lib" ]]; then
+        echo "WASI noeh library is missing: $cxx_lib/noeh/$lib" >&2
+        exit 1
     fi
+    ln -sfn "noeh/$lib" "$cxx_lib/$lib"
 done
 compiler_rt="$(dirname "$wasi_sysroot")/compiler-rt"
 builtins="$compiler_rt/wasm32-unknown-wasip1/libclang_rt.builtins.a"
@@ -87,7 +92,7 @@ if ! echo 'int main(void){return 0;}' | "$host_cc" --target=wasm32-wasip1 --sysr
     exit 1
 fi
 rm -f /tmp/surfos-wasi-link.wasm
-if ! echo 'int main(){return 0;}' | "$host_cxx" -std=gnu++20 --target=wasm32-wasip1 --sysroot="$wasi_sysroot" -x c++ - -o /tmp/surfos-wasi-cxx.wasm; then
+if ! printf '%s\n' '#include <string>' 'int main(){std::string value("surfos"); return value.empty();}' | "$host_cxx" -std=gnu++20 -fno-exceptions --target=wasm32-wasip1 --sysroot="$wasi_sysroot" -x c++ - -o /tmp/surfos-wasi-cxx.wasm; then
     echo "Clang cannot link wasm32-wasip1 C++ with the pinned sysroot" >&2
     exit 1
 fi

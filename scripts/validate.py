@@ -147,6 +147,11 @@ def main() -> int:
     build = (ROOT / ".github/workflows/browser-build.yml").read_text(encoding="utf-8")
     if 'SURFOS_SLICE_MINUTES: "3"' not in build:
         errors.append("browser compile slices must stop before the runner shutdown")
+    compile_stage = (ROOT / "scripts/compile-browser-stage.sh").read_text(encoding="utf-8")
+    if 'ln -sfn "noeh/$lib"' not in compile_stage:
+        errors.append("RLBox wasm links must use the noeh WASI C++ libraries")
+    if "--disable-wasm-sandboxed-libraries" in (ROOT / "browser/mozconfig").read_text(encoding="utf-8"):
+        errors.append("RLBox must stay enabled")
     if "SURFOS_CI_SCREENS=0" not in (ROOT / "os/Containerfile").read_text(encoding="utf-8"):
         errors.append("CI screenshot mode must default off")
 
