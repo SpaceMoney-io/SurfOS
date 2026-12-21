@@ -11,7 +11,7 @@ concurrency:
 jobs:
   compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -160,3 +160,6 @@ jobs:
           test -s browser/engine/engine.sig
           cd browser/engine
           sha256sum -c SHA256SUMS
+          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/libxul.so'
+          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/browser/omni.ja'
+          tar -tJf surfos-browser.tar.xz | grep -q '^lib/[^/]*\.wasm$'

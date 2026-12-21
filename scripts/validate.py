@@ -150,6 +150,8 @@ def main() -> int:
     compile_stage = (ROOT / "scripts/compile-browser-stage.sh").read_text(encoding="utf-8")
     if 'ln -sfn "noeh/$lib"' not in compile_stage:
         errors.append("RLBox wasm links must use the noeh WASI C++ libraries")
+    if "libxul.so" not in compile_stage or "browser/omni.ja" not in compile_stage:
+        errors.append("the engine package must wait for libxul and the browser omnijar")
     if "--disable-wasm-sandboxed-libraries" in (ROOT / "browser/mozconfig").read_text(encoding="utf-8"):
         errors.append("RLBox must stay enabled")
     if "SURFOS_CI_SCREENS=0" not in (ROOT / "os/Containerfile").read_text(encoding="utf-8"):

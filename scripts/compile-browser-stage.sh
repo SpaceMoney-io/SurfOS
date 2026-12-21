@@ -119,8 +119,16 @@ if [[ "${SURFOS_ONE_SLICE:-0}" == 1 ]]; then
 else
     stage_count=6
 fi
-if [[ -x "$obj/surfos-browser" ]]; then
-    echo "compiled binary already present"
+# dist/bin/surfos-browser is only the launcher stub. It appears before libxul,
+# the omnijars, and the RLBox wasm libraries are linked.
+engine_ready() {
+    [[ -x "$obj/surfos-browser" && -s "$obj/libxul.so" && -s "$obj/browser/omni.ja" ]] || return 1
+    local wasm
+    wasm="$(find "$obj" -maxdepth 1 -name '*.wasm' -print -quit)"
+    [[ -n "$wasm" ]]
+}
+if engine_ready; then
+    echo "compiled browser already present"
     produced=1
     stage_count=0
 fi
@@ -141,7 +149,7 @@ for stage in $(seq 1 "$stage_count"); do
     set -e
     echo "stage ${stage} exited ${code}"
     tail -n 40 "$stage_log" || true
-    if [[ -x "$obj/surfos-browser" ]]; then
+    if engine_ready; then
         produced=1
         break
     fi
