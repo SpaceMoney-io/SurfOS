@@ -49,6 +49,7 @@ export CC="${CC:-sccache $host_cc}"
 export CXX="${CXX:-sccache $host_cxx}"
 export CFLAGS="${CFLAGS:-} -g0"
 export CXXFLAGS="${CXXFLAGS:-} -g0"
+export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-1}"
 
 "$root/scripts/build-browser.sh"
 src="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
