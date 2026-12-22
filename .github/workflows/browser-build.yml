@@ -43,7 +43,21 @@ jobs:
           sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
           sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
 
+      - name: Restore the object directory
+        id: objcache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /mnt/surfos-obj
+            /mnt/mozbuild
+            /mnt/esr-cache
+          key: browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
+          restore-keys: |
+            browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
+            browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-
+
       - name: Restore the previous slice
+        if: steps.objcache.outputs.cache-matched-key == ''
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -54,6 +68,15 @@ jobs:
           restore-keys: |
             browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
             browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-
+
+      - name: Place the restored object directory
+        if: steps.objcache.outputs.cache-matched-key != ''
+        run: |
+          set -euo pipefail
+          src=/mnt/surfos-browser-build/firefox-153.9.0
+          mkdir -p "$src"
+          rm -rf "$src/obj-surfos"
+          mv /mnt/surfos-obj "$src/obj-surfos"
 
       - name: Install the compile toolchain
         run: |
@@ -99,7 +122,7 @@ jobs:
           MOZBUILD_STATE_PATH: /mnt/mozbuild
           CARGO_BUILD_JOBS: "2"
           SURFOS_ONE_SLICE: "1"
-          SURFOS_SLICE_MINUTES: "8"
+          SURFOS_SLICE_MINUTES: "6"
         run: |
           set -euo pipefail
           sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
@@ -132,26 +155,27 @@ jobs:
           overwrite: true
           retention-days: 14
 
-      - name: Keep only the object directory
+      - name: Save this slice
         if: always()
+        continue-on-error: true
         run: |
           set -euo pipefail
-          for src in /mnt/surfos-browser-build/firefox-*; do
-            [[ -d "$src/obj-surfos" ]] || continue
-            find "$src" -mindepth 1 -maxdepth 1 ! -name obj-surfos -exec rm -rf {} +
-          done
-          du -sh /mnt/surfos-browser-build/firefox-* || true
+          src="$(find /mnt/surfos-browser-build -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
+          if [[ -n "$src" && -d "$src/obj-surfos" ]]; then
+            rm -rf /mnt/surfos-obj
+            mv "$src/obj-surfos" /mnt/surfos-obj
+          fi
 
-      - name: Save this slice
+      - name: Upload the object directory
         if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
+            /mnt/surfos-obj
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/surfos-browser-build/firefox-*
-          key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
+          key: browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
 
   engine:
     needs: compile
