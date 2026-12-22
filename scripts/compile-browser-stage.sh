@@ -11,8 +11,13 @@ export SURFOS_BROWSER_KEEP=1
 export PATH="${HOME}/.cargo/bin:${PATH}"
 export NEEDRESTART_SUSPEND=1
 export SCCACHE_DIR="${SCCACHE_DIR:-${HOME}/.cache/sccache}"
-export RUSTC_WRAPPER="${RUSTC_WRAPPER:-sccache}"
-mkdir -p "$SCCACHE_DIR"
+# sccache cannot resume a Rust crate that the slice timeout kills. Leave rustc
+# unwrapped so Cargo incremental state in the object directory survives.
+unset RUSTC_WRAPPER
+mkdir -p "$SCCACHE_DIR" "$HOME/.cargo"
+# Do not set CARGO_INCREMENTAL. sccache rejects that variable during the C
+# compiler checks. Cargo still reads incremental from this config.
+printf '%s\n' '[build]' 'incremental = true' > "$HOME/.cargo/config.toml"
 
 clang_mm() {
     "$1" --version | sed -n 's/.*clang version \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1
@@ -55,6 +60,10 @@ unset CARGO_INCREMENTAL
 "$root/scripts/build-browser.sh"
 src="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
 test -n "$src"
+mkdir -p "$src/.cargo"
+if [[ ! -f "$src/.cargo/config.toml" ]] || ! grep -q '^incremental' "$src/.cargo/config.toml"; then
+    printf '\n%s\n' '[build]' 'incremental = true' >> "$src/.cargo/config.toml"
+fi
 if ! command -v cbindgen >/dev/null 2>&1; then
     cargo install cbindgen
 fi
