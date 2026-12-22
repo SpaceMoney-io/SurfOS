@@ -145,8 +145,8 @@ def main() -> int:
     if "ConditionKernelCommandLine=surfos.live" not in live_unit:
         errors.append("live installer must stay off installed boots")
     build = (ROOT / ".github/workflows/browser-build.yml").read_text(encoding="utf-8")
-    if 'SURFOS_SLICE_MINUTES: "3"' not in build:
-        errors.append("browser compile slices must stop before the runner shutdown")
+    if 'SURFOS_SLICE_MINUTES: "20"' not in build:
+        errors.append("browser compile slices must be long enough for gkrust to finish")
     compile_stage = (ROOT / "scripts/compile-browser-stage.sh").read_text(encoding="utf-8")
     if 'ln -sfn "noeh/$lib"' not in compile_stage:
         errors.append("RLBox wasm links must use the noeh WASI C++ libraries")
