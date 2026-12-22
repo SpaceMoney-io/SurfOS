@@ -145,8 +145,10 @@ def main() -> int:
     if "ConditionKernelCommandLine=surfos.live" not in live_unit:
         errors.append("live installer must stay off installed boots")
     build = (ROOT / ".github/workflows/browser-build.yml").read_text(encoding="utf-8")
-    if 'SURFOS_SLICE_MINUTES: "6"' not in build:
+    if 'SURFOS_SLICE_MINUTES: "8"' not in build:
         errors.append("browser compile slices must stop in time to save the object cache")
+    if "Keep only the object directory" not in build:
+        errors.append("compile cache must drop the source tree before saving")
     if 'CARGO_BUILD_JOBS: "2"' not in build:
         errors.append("browser compile must keep two Rust jobs")
     if "CARGO_INCREMENTAL" in build:

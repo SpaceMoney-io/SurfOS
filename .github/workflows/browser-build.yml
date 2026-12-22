@@ -99,7 +99,7 @@ jobs:
           MOZBUILD_STATE_PATH: /mnt/mozbuild
           CARGO_BUILD_JOBS: "2"
           SURFOS_ONE_SLICE: "1"
-          SURFOS_SLICE_MINUTES: "6"
+          SURFOS_SLICE_MINUTES: "8"
         run: |
           set -euo pipefail
           sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
@@ -131,6 +131,16 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
+
+      - name: Keep only the object directory
+        if: always()
+        run: |
+          set -euo pipefail
+          for src in /mnt/surfos-browser-build/firefox-*; do
+            [[ -d "$src/obj-surfos" ]] || continue
+            find "$src" -mindepth 1 -maxdepth 1 ! -name obj-surfos -exec rm -rf {} +
+          done
+          du -sh /mnt/surfos-browser-build/firefox-* || true
 
       - name: Save this slice
         if: always()

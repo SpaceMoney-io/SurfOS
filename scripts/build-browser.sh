@@ -73,11 +73,22 @@ cleanup() {
 trap cleanup EXIT
 
 src="$work/$source_dir"
+kept_obj=""
+if [[ -d "$src/obj-surfos" && ! -f "$src/browser/moz.configure" ]]; then
+    kept_obj="$(mktemp -d)"
+    mv "$src/obj-surfos" "$kept_obj/obj-surfos"
+    rm -rf "$src"
+fi
 if [[ -d "$src/obj-surfos" && -f "$src/browser/moz.configure" ]] && grep -q 'MOZ_APP_VENDOR", "SurfOS"' "$src/browser/moz.configure"; then
     echo "reusing patched ESR tree at $src"
 else
     tar -xJf "$tarball" -C "$work"
     test -d "$src"
+    if [[ -n "$kept_obj" ]]; then
+        rm -rf "$src/obj-surfos"
+        mv "$kept_obj/obj-surfos" "$src/obj-surfos"
+        rm -rf "$kept_obj"
+    fi
     cp -a "$root/browser/overlay/browser/branding/surfos" "$src/browser/branding/surfos"
     cp -a "$root/browser/overlay/browser/extensions/surfos" "$src/browser/extensions/surfos"
     cp "$root/browser/mozconfig" "$src/surfos.mozconfig"
