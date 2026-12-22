@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            /mnt/surfos-obj
+            /mnt/surfos-browser-build/surfos-obj
             /mnt/mozbuild
             /mnt/esr-cache
           key: browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
@@ -76,7 +76,7 @@ jobs:
           src=/mnt/surfos-browser-build/firefox-153.9.0
           mkdir -p "$src"
           rm -rf "$src/obj-surfos"
-          mv /mnt/surfos-obj "$src/obj-surfos"
+          mv /mnt/surfos-browser-build/surfos-obj "$src/obj-surfos"
 
       - name: Install the compile toolchain
         run: |
@@ -161,10 +161,12 @@ jobs:
         run: |
           set -euo pipefail
           src="$(find /mnt/surfos-browser-build -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
-          if [[ -n "$src" && -d "$src/obj-surfos" ]]; then
-            rm -rf /mnt/surfos-obj
-            mv "$src/obj-surfos" /mnt/surfos-obj
+          if [[ -z "$src" || ! -d "$src/obj-surfos" ]]; then
+            echo "object directory is missing; not saving an empty cache" >&2
+            exit 1
           fi
+          rm -rf /mnt/surfos-browser-build/surfos-obj
+          mv "$src/obj-surfos" /mnt/surfos-browser-build/surfos-obj
 
       - name: Upload the object directory
         if: always()
@@ -172,7 +174,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            /mnt/surfos-obj
+            /mnt/surfos-browser-build/surfos-obj
             /mnt/mozbuild
             /mnt/esr-cache
           key: browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}

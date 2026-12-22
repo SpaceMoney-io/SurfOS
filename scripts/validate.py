@@ -147,7 +147,7 @@ def main() -> int:
     build = (ROOT / ".github/workflows/browser-build.yml").read_text(encoding="utf-8")
     if 'SURFOS_SLICE_MINUTES: "6"' not in build:
         errors.append("browser compile slices must stop in time to save the object cache")
-    if "/mnt/surfos-obj" not in build:
+    if "/mnt/surfos-browser-build/surfos-obj" not in build:
         errors.append("compile cache must save the object directory")
     if 'CARGO_BUILD_JOBS: "2"' not in build:
         errors.append("browser compile must keep two Rust jobs")
