@@ -49,7 +49,6 @@ jobs:
           path: |
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/sccache
             /mnt/surfos-browser-build/firefox-*
           key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
           restore-keys: |
@@ -99,7 +98,6 @@ jobs:
           SCCACHE_CACHE_SIZE: 2G
           MOZBUILD_STATE_PATH: /mnt/mozbuild
           CARGO_BUILD_JOBS: "2"
-          CARGO_INCREMENTAL: "1"
           SURFOS_ONE_SLICE: "1"
           SURFOS_SLICE_MINUTES: "6"
         run: |
@@ -142,7 +140,6 @@ jobs:
           path: |
             /mnt/mozbuild
             /mnt/esr-cache
-            /mnt/sccache
             /mnt/surfos-browser-build/firefox-*
           key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
 
