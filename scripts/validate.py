@@ -149,6 +149,8 @@ def main() -> int:
         errors.append("browser packaging must not slice a from-source Gecko compile")
     if "scripts/compile-browser-stage.sh" not in build:
         errors.append("browser packaging must run the pinned engine packager")
+    if "tar -tJf" in build and "grep -q" in build:
+        errors.append("engine verification must not pipe tar into grep -q")
     compile_stage = (ROOT / "scripts/compile-browser-stage.sh").read_text(encoding="utf-8")
     if "binary_sha256" not in compile_stage or "ftp.mozilla.org/pub/firefox/releases" not in compile_stage:
         errors.append("engine packaging must verify the official Mozilla ESR binary pin")

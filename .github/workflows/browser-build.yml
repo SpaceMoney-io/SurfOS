@@ -58,14 +58,13 @@ jobs:
           test -s browser/engine/engine.sig
           cd browser/engine
           sha256sum -c SHA256SUMS
-          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/libxul.so'
-          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/browser/omni.ja'
-          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/surfos-browser'
-          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/surfos-browser-bin'
           mkdir -p /tmp/surfos-engine
           tar -xJf surfos-browser.tar.xz -C /tmp/surfos-engine
+          test -s /tmp/surfos-engine/lib/libxul.so
+          test -s /tmp/surfos-engine/lib/browser/omni.ja
+          test -x /tmp/surfos-engine/lib/surfos-browser
+          test -x /tmp/surfos-engine/lib/surfos-browser-bin
           python3 - <<'PY'
-          import io
           import zipfile
           from pathlib import Path
           lib = Path("/tmp/surfos-engine/lib")
