@@ -2,8 +2,12 @@
 Description=SurfOS live installer
 ConditionKernelCommandLine=surfos.live
 After=systemd-udev-trigger.service local-fs.target
+# Do not Conflicts= the display manager or tty1. systemd applies Conflicts
+# when the start job is queued, before ConditionKernelCommandLine is checked.
+# On an installed boot that cancelled SDDM and left the console at the text login.
+# Before= still holds the display manager and tty1 until this unit finishes,
+# and the condition skips the unit unless the kernel command line has surfos.live.
 Before=display-manager.service getty@tty1.service
-Conflicts=display-manager.service getty@tty1.service
 
 [Service]
 Type=oneshot

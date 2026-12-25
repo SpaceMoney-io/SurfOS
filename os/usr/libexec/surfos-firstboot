@@ -99,7 +99,9 @@ if [[ ! -f /var/lib/boltd/boltd.conf ]]; then
 fi
 
 if [[ -x /usr/bin/surfos-breakwater ]]; then
-    /usr/bin/surfos-breakwater report --write /var/lib/surfos/breakwater-report.html || true
+    # fwupd can stall in a virtual machine. First boot runs before the display
+    # manager, so a hung report would keep the desktop from starting.
+    timeout 45 /usr/bin/surfos-breakwater report --write /var/lib/surfos/breakwater-report.html || true
 fi
 
 if ip -4 route show default 2>/dev/null | grep -q .; then

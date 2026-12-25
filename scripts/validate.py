@@ -139,6 +139,29 @@ def main() -> int:
 
     if (ROOT / "os/etc/sddm.conf.d/20-ci-autologin.conf").exists():
         errors.append("CI autologin must not ship in the release tree")
+    live_unit = (ROOT / "os/usr/lib/systemd/system/surfos-live.service").read_text(encoding="utf-8")
+    if any(line.startswith("Conflicts=") for line in live_unit.splitlines()):
+        errors.append("live installer must not conflict with the display manager")
+    if "ConditionKernelCommandLine=surfos.live" not in live_unit:
+        errors.append("live installer must stay off installed boots")
+    build = (ROOT / ".github/workflows/browser-build.yml").read_text(encoding="utf-8")
+    if "slice: [1, 2, 3" in build or "SURFOS_SLICE_MINUTES" in build:
+        errors.append("browser packaging must not slice a from-source Gecko compile")
+    if "scripts/compile-browser-stage.sh" not in build:
+        errors.append("browser packaging must run the pinned engine packager")
+    if "tar -tJf" in build and "grep -q" in build:
+        errors.append("engine verification must not pipe tar into grep -q")
+    compile_stage = (ROOT / "scripts/compile-browser-stage.sh").read_text(encoding="utf-8")
+    if "binary_sha256" not in compile_stage or "ftp.mozilla.org/pub/firefox/releases" not in compile_stage:
+        errors.append("engine packaging must verify the official Mozilla ESR binary pin")
+    if "libxul.so" not in compile_stage or "browser/omni.ja" not in compile_stage:
+        errors.append("the engine package must contain libxul and the browser omnijar")
+    if "rlbox_wasm2c_expat" not in compile_stage or "rlbox_wasm2c_graphite" not in compile_stage:
+        errors.append("the engine package must verify RLBox in libxul")
+    if "SurfOS Browser" not in compile_stage:
+        errors.append("the engine package must overlay SurfOS branding")
+    if "--disable-wasm-sandboxed-libraries" in (ROOT / "browser/mozconfig").read_text(encoding="utf-8"):
+        errors.append("RLBox must stay enabled")
     if "SURFOS_CI_SCREENS=0" not in (ROOT / "os/Containerfile").read_text(encoding="utf-8"):
         errors.append("CI screenshot mode must default off")
 
@@ -170,6 +193,10 @@ def main() -> int:
         errors.append("browser ESR pin is missing")
     if "ddfc6ee6a3c1ee1af70630a09e1273325dfaec3de3ee42dd56e0c5397b04fd56" not in lock:
         errors.append("browser source checksum is missing")
+    if "59d3245692ab4522bac50a8fe06d55e5783f95fe0bae9416bc93b113d3d8bc99" not in lock:
+        errors.append("browser binary checksum is missing")
+    if "linux-x86_64/en-US/firefox-153.9.0esr.tar.xz" not in lock:
+        errors.append("browser binary pin is missing")
     if "5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a" not in lock:
         errors.append("content blocker checksum is missing")
     brand = (ROOT / "browser/overlay/browser/branding/surfos/locales/en-US/brand.ftl").read_text(

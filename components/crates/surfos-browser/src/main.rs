@@ -108,6 +108,9 @@ fn main() -> ExitCode {
         "/etc/nsswitch.conf",
         "/etc/hosts",
         "/etc/localtime",
+        "/etc/machine-id",
+        "/var/lib/dbus/machine-id",
+        "/etc/firefox/policies",
     ] {
         let path = PathBuf::from(path);
         if path.exists() {

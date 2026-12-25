@@ -42,12 +42,13 @@ SURFOS_BROWSER_COMPILE=1 scripts/build-browser.sh
 That runs `./mach build` with `browser/mozconfig`. A full Gecko compile needs
 a large disk, a lot of memory, and a toolchain (`clang`, `rustc`, `cbindgen`,
 `node`, `m4`, `python3`, and the usual GTK build dependencies). It does not
-fit the default pull-request runner, so CI stops after the overlay applies.
-`.github/workflows/browser-build.yml` is the release entry point. Its
-`compile` input is off unless someone turns it on. The image ships the
-overlay, the launcher, the policies, and the pinned content blocker. It does
-not ship an engine binary until that compile is run and the result is copied
-to `/usr/lib/surfos/browser/lib/surfos-browser`.
+fit the default pull-request runner, so the overlay check stops after the
+patches apply. `scripts/compile-browser-stage.sh` packages the official
+Mozilla Firefox ESR Linux x86_64 build named in `ESR.lock`, verifies its
+SHA-256, overlays SurfOS branding, policies, and autoconfig, and writes a
+signed tarball. `.github/workflows/browser-build.yml` runs that packager.
+The image copies the tarball to `/usr/lib/surfos/browser/lib/surfos-browser`
+when the artifact is present.
 
 The build turns off telemetry reporting, the crash reporter, the health
 report, Normandy studies, and the updater. Pocket, sponsored stories, and
@@ -125,16 +126,18 @@ are separate and still do not receive the browser tab from this sidebar.
 - Fedora's own repositories ship rapid-release Firefox, not ESR. Fallback
   mode installs Mozilla's `firefox-esr` RPM published for Fedora, and if that
   repository is unreachable it installs Fedora's `firefox` package. The window
-  is labeled fallback mode. The independent build comes from
-  `.github/workflows/browser-build.yml`, which compiles the pinned ESR tree,
-  caches sccache, slices the build into 45-minute stages, and publishes a
-  tarball with a SHA-256 and an ed25519 signature. The image uses that
-  tarball when it is present.
+  is labeled fallback mode. The packaged engine comes from
+  `.github/workflows/browser-build.yml`, which verifies the official Mozilla
+  Linux x86_64 ESR tarball, overlays SurfOS branding and locked policies, and
+  publishes a tarball with a SHA-256 and an ed25519 signature. The image uses
+  that tarball when it is present.
 - Rebasing onto a new ESR can fail if the three patches no longer apply.
   The daily job flags the version skew. It does not rebase by itself.
 - Bubblewrap is the confinement. A custom SELinux domain for the engine is
   not loaded. The distribution policy still confines the user, and the
-  engine's own content sandbox stays at its maximum level.
+  engine's own content sandbox stays at its maximum level. RLBox stays on
+  in the official ESR package; the packager checks `libxul` for the RLBox
+  wasm2c libraries.
 - Quad9 filters some names. That is a content choice as well as a privacy one.
   The resolver is not locked.
 - Safe Browsing contacts its provider.

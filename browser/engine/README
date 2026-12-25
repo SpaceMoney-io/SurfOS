@@ -1,4 +1,6 @@
-Compiled SurfOS Browser tarballs are not stored in git.
+Packaged SurfOS Browser tarballs are not stored in git.
+`scripts/compile-browser-stage.sh` builds the tarball from the official
+Mozilla Firefox ESR Linux x86_64 release named in `browser/ESR.lock`.
 `scripts/build-image.sh` uses `SURFOS_BROWSER_ENGINE` when it points at a
 tarball, and the image build verifies `SHA256SUMS` plus the ed25519 signature
 shipped beside it. Without that artifact, the image installs the distribution

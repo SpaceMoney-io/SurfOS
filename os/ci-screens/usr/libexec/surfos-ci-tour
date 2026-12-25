@@ -392,7 +392,18 @@ if [[ -s /usr/lib/surfos/browser/FALLBACK_BIN ]]; then
     pkill -f "$(cat /usr/lib/surfos/browser/FALLBACK_BIN)" >/dev/null 2>&1 || true
 fi
 surfos-browser "$page" >>/tmp/surfos-ci-tour.log 2>&1 &
-sleep 3
+# The first window can open on a blank New Tab before the start page paints.
+# Wait until the SurfOS title is on screen. Do not lower the screenshot size check.
+painted=0
+for _ in $(seq 1 40); do
+    if xdotool search --name 'SurfOS' >/dev/null 2>&1; then
+        painted=1
+        break
+    fi
+    sleep 1
+done
+[[ "$painted" == 1 ]] || fail "browser start page did not appear"
+sleep 1
 signal_shot browser-window
 if [[ -s /usr/lib/surfos/browser/FALLBACK_BIN ]]; then
     pkill -f "$(cat /usr/lib/surfos/browser/FALLBACK_BIN)" >/dev/null 2>&1 || true

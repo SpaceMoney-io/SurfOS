@@ -8,6 +8,7 @@ on:
       - cursor/boot-image-qcow-ee08
       - cursor/screen-audit-ee08
       - cursor/surfos-browser-fc64
+      - cursor/fix-desktop-boot-fc64
 
 concurrency:
   group: boot-screens-${{ github.ref }}
