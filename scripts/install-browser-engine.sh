@@ -52,6 +52,10 @@ if [[ -n "$tarball" ]]; then
         echo "compiled engine did not contain lib/surfos-browser" >&2
         exit 1
     fi
+    if [[ ! -s "$dest/lib/libxul.so" || ! -s "$dest/lib/browser/omni.ja" ]]; then
+        echo "engine package is missing libxul or the browser omnijar" >&2
+        exit 1
+    fi
     printf 'native\n' > "$dest/MODE"
     : > "$dest/FALLBACK_BIN"
     echo "installed compiled SurfOS Browser"

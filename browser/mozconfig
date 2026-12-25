@@ -17,8 +17,8 @@ ac_add_options --with-unsigned-addon-scopes=app,system
 
 # Telemetry reporting stays off because official branding is not enabled.
 # That switch takes no value, so it is not assigned in this file.
-# RLBox stays on. scripts/compile-browser-stage.sh appends --with-wasi-sysroot
-# after it installs the pinned WASI sysroot.
+# RLBox stays on. A from-source compile still needs the pinned WASI sysroot.
+# CI packages the official Mozilla ESR Linux build, which already ships RLBox.
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-surfos
 mk_add_options MOZ_MAKE_FLAGS="-j2"
 mk_add_options AUTOCLOBBER=0

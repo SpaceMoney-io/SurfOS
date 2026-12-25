@@ -657,6 +657,9 @@ pub fn sandbox_argv(plan: &LaunchPlan) -> Result<Vec<String>, LaunchError> {
         "--setenv".into(),
         "LIBGL_ALWAYS_SOFTWARE".into(),
         "1".into(),
+        "--setenv".into(),
+        "MOZ_CRASHREPORTER_DISABLE".into(),
+        "1".into(),
     ]);
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         argv.push("--setenv".into());
@@ -1027,6 +1030,7 @@ mod tests {
         assert!(!argv
             .iter()
             .any(|arg| arg.contains("MOZ_DISABLE_CONTENT_SANDBOX")));
+        assert!(argv.iter().any(|arg| arg == "MOZ_CRASHREPORTER_DISABLE"));
         assert!(!argv.iter().any(|arg| arg == &home.display().to_string()));
         assert!(argv.iter().any(|arg| arg == downloads.to_str().unwrap()));
         let session_at = argv

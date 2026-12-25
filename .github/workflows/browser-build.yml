@@ -11,140 +11,23 @@ concurrency:
 jobs:
   compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        # A runner can shut down about 12 minutes after the job starts.
-        # Stop the slice while there is still time to save the object cache.
-        # Two Cargo jobs keep gkrust moving without exhausting the runner.
-        slice: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk
-        run: |
-          set -euo pipefail
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-            /usr/local/share/powershell /usr/share/swift /usr/local/julia* \
-            /usr/share/miniconda /opt/hostedtoolcache /usr/local/share/chromium \
-            /usr/local/share/vcpkg /usr/local/.ghcup /usr/share/kotlinc \
-            /usr/local/share/boost /usr/local/graalvm /usr/local/lib/node_modules \
-            /opt/microsoft /usr/share/php /usr/local/share/phantomjs || true
-          sudo docker system prune -af || true
-          sudo apt-get clean
-          sudo rm -rf /var/lib/apt/lists/* || true
-          df -h
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Prepare the extra disk
-        run: |
-          set -euo pipefail
-          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
-          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
-
-      - name: Restore the object directory
-        id: objcache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            /mnt/surfos-browser-build/surfos-obj
-            /mnt/mozbuild
-            /mnt/esr-cache
-            /mnt/sccache
-          key: browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
-          restore-keys: |
-            browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
-            browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-
-
-      - name: Restore the previous slice
-        if: steps.objcache.outputs.cache-matched-key == ''
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            /mnt/mozbuild
-            /mnt/esr-cache
-            /mnt/sccache
-            /mnt/surfos-browser-build/firefox-*
-          key: browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
-          restore-keys: |
-            browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-
-            browser-slice-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-
-
-      - name: Place the restored object directory
-        if: steps.objcache.outputs.cache-matched-key != ''
-        run: |
-          set -euo pipefail
-          src=/mnt/surfos-browser-build/firefox-153.9.0
-          mkdir -p "$src"
-          rm -rf "$src/obj-surfos"
-          mv /mnt/surfos-browser-build/surfos-obj "$src/obj-surfos"
-
-      - name: Install the compile toolchain
-        run: |
-          set -euo pipefail
-          export NEEDRESTART_SUSPEND=1
-          sudo mkdir -p /etc/needrestart/conf.d
-          printf '%s\n' '$nrconf{restart} = '"'"'l'"'"';' | sudo tee /etc/needrestart/conf.d/99-surfos.conf >/dev/null
-          printf '%s\n' '$nrconf{override_rc}{qr(^hosted-compute-agent)} = 0;' | sudo tee -a /etc/needrestart/conf.d/99-surfos.conf >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential clang llvm lld python3 python3-pip python3-venv \
-            curl wget xz-utils patch unzip zip m4 make nasm yasm pkg-config \
-            libgtk-3-dev libdbus-glib-1-dev libxt-dev libasound2-dev \
-            libpulse-dev libx11-xcb-dev libdrm-dev libgbm-dev libclang-dev \
-            nodejs git sccache ccache
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error \
-            https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
-          # shellcheck disable=SC1090
-          source "$HOME/.cargo/env"
-          rustup component add rustfmt
-          cargo install cbindgen
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Add swap so the Gecko link is not killed
-        run: |
-          set -euo pipefail
-          if ! sudo swapon --show | grep -q .; then
-            sudo fallocate -l 16G /mnt/swapfile || sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=16384
-            sudo chmod 600 /mnt/swapfile
-            sudo mkswap /mnt/swapfile
-            sudo swapon /mnt/swapfile
-          fi
-          free -h
-
-      - name: Compile one slice
+      - name: Package the pinned ESR engine
         env:
           SURFOS_SIGNING_KEY: ${{ secrets.SURFOS_SIGNING_KEY }}
           SURFOS_ENGINE_OUT: ${{ github.workspace }}/browser/engine
-          SURFOS_BROWSER_WORK: /mnt/surfos-browser-build
-          SURFOS_ESR_CACHE: /mnt/esr-cache
-          SCCACHE_DIR: /mnt/sccache
-          SCCACHE_CACHE_SIZE: 2G
-          MOZBUILD_STATE_PATH: /mnt/mozbuild
-          CARGO_BUILD_JOBS: "2"
-          SURFOS_ONE_SLICE: "1"
-          SURFOS_SLICE_MINUTES: "4"
+          SURFOS_BROWSER_WORK: ${{ runner.temp }}/surfos-browser-build
+          SURFOS_ESR_CACHE: ${{ runner.temp }}/esr-cache
         run: |
           set -euo pipefail
-          sudo mkdir -p /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
-          sudo chown -R "$USER:$USER" /mnt/surfos-browser-build /mnt/sccache /mnt/mozbuild /mnt/esr-cache
-          df -h / /mnt
-          # shellcheck disable=SC1090
-          source "$HOME/.cargo/env"
           scripts/compile-browser-stage.sh
 
-      - name: Upload the compile log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: surfos-browser-compile-log-${{ matrix.slice }}
-          path: /mnt/surfos-browser-build/mach-*.log
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Publish the pinned engine
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: surfos-browser-engine
@@ -153,40 +36,12 @@ jobs:
             browser/engine/SHA256SUMS
             browser/engine/engine.sig
             browser/engine/engine.pub
-          if-no-files-found: ignore
+          if-no-files-found: error
           overwrite: true
           retention-days: 14
 
-      - name: Save this slice
-        if: always()
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          src="$(find /mnt/surfos-browser-build -mindepth 1 -maxdepth 1 -type d -name 'firefox-*' | head -n 1)"
-          if [[ -z "$src" || ! -d "$src/obj-surfos" ]]; then
-            echo "object directory is missing; not saving an empty cache" >&2
-            exit 1
-          fi
-          rm -rf /mnt/surfos-browser-build/surfos-obj
-          mv "$src/obj-surfos" /mnt/surfos-browser-build/surfos-obj
-
-      - name: Upload the object directory
-        if: always()
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            /mnt/surfos-browser-build/surfos-obj
-            /mnt/mozbuild
-            /mnt/esr-cache
-            /mnt/sccache
-          key: browser-obj-${{ hashFiles('browser/ESR.lock', 'browser/mozconfig', 'browser/patches/series', 'browser/wasi-sysroot.lock') }}-${{ github.run_id }}-slice-${{ matrix.slice }}
-
   engine:
     needs: compile
-    # A slice can fail after a later slice has already published the engine.
-    # Still require the signed tarball. A missing artifact fails this job.
-    if: ${{ always() && needs.compile.result != 'cancelled' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -205,4 +60,35 @@ jobs:
           sha256sum -c SHA256SUMS
           tar -tJf surfos-browser.tar.xz | grep -qx 'lib/libxul.so'
           tar -tJf surfos-browser.tar.xz | grep -qx 'lib/browser/omni.ja'
-          tar -tJf surfos-browser.tar.xz | grep -q '^lib/[^/]*\.wasm$'
+          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/surfos-browser'
+          tar -tJf surfos-browser.tar.xz | grep -qx 'lib/surfos-browser-bin'
+          mkdir -p /tmp/surfos-engine
+          tar -xJf surfos-browser.tar.xz -C /tmp/surfos-engine
+          python3 - <<'PY'
+          import io
+          import zipfile
+          from pathlib import Path
+          lib = Path("/tmp/surfos-engine/lib")
+          libxul = (lib / "libxul.so").read_bytes()
+          for needle in (
+              b"rlbox_wasm2c_expat",
+              b"rlbox_wasm2c_graphite",
+              b"rlbox_wasm2c_ogg",
+              b"rlbox_wasm2c_woff2",
+              b"\x00asm",
+          ):
+              if needle not in libxul:
+                  raise SystemExit(f"RLBox evidence missing from libxul: {needle!r}")
+          with zipfile.ZipFile(lib / "browser/omni.ja") as jar:
+              brand = jar.read("localization/en-US/branding/brand.ftl").decode("utf-8")
+          if "-brand-product-name = SurfOS Browser" not in brand:
+              raise SystemExit("packaged omni.ja is missing SurfOS branding")
+          if "-brand-product-name = Firefox" in brand:
+              raise SystemExit("packaged omni.ja still uses the upstream product name")
+          policies = (lib / "distribution/policies.json").read_text(encoding="utf-8")
+          if '"security.sandbox.content.level": {"Value": 4, "Status": "locked"}' not in policies:
+              raise SystemExit("content sandbox is not locked")
+          if '"dom.security.https_only_mode": {"Value": true, "Status": "locked"}' not in policies:
+              raise SystemExit("HTTPS-only mode is not locked")
+          print("engine package contains libxul, RLBox, SurfOS branding, and locked policies")
+          PY

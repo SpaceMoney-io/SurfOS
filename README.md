@@ -138,7 +138,7 @@ cannot be cleared. See [SECURITY.md](SECURITY.md).
 - SurfOS Browser is a Gecko overlay on a pinned ESR tarball. The image
   always has a browser. It installs the compiled engine when a signed,
   SHA-256-pinned artifact is present, and otherwise installs the
-  distribution ESR package and labels that session as fallback mode. The compile workflow
+  distribution ESR package and labels that session as fallback mode. The packaging workflow
   is `.github/workflows/browser-build.yml`. Gull, Quill, Abacus, Deck, and
   Ripple are still specified as rebuilds and are not precompiled here.
   Production launch fails closed until those binaries exist. Wrapper
