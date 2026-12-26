@@ -109,33 +109,30 @@ jobs:
             sudo podman tag "$image_id" localhost/surfos:latest
           fi
           sudo podman image exists localhost/surfos:latest
-          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          auth_dir="$RUNNER_TEMP/docker-config"
+          auth_file="$auth_dir/config.json"
+          mkdir -p "$auth_dir"
+          chmod 700 "$auth_dir"
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login --authfile "$auth_file" ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo chown "$(id -u):$(id -g)" "$auth_file"
+          chmod 600 "$auth_file"
           sudo podman tag localhost/surfos:latest "ghcr.io/spacemoney-io/surfos:${version}"
           sudo podman tag localhost/surfos:latest ghcr.io/spacemoney-io/surfos:latest
-          sudo podman push "ghcr.io/spacemoney-io/surfos:${version}"
-          sudo podman push ghcr.io/spacemoney-io/surfos:latest
+          sudo podman push --authfile "$auth_file" "ghcr.io/spacemoney-io/surfos:${version}"
+          sudo podman push --authfile "$auth_file" ghcr.io/spacemoney-io/surfos:latest
           printf '%s' "$SURFOS_COSIGN_KEY" > "$RUNNER_TEMP/cosign.key"
           chmod 600 "$RUNNER_TEMP/cosign.key"
-          auth=""
-          for candidate in /run/containers/0/auth.json /root/.config/containers/auth.json; do
-            if sudo test -f "$candidate"; then
-              auth="$candidate"
-              break
-            fi
-          done
-          if [ -z "$auth" ]; then
+          if ! sudo test -s "$auth_file"; then
             echo "registry login did not write an auth file" >&2
             exit 1
           fi
-          sudo cp "$auth" "$RUNNER_TEMP/registry-auth.json"
-          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/registry-auth.json"
-          chmod 600 "$RUNNER_TEMP/registry-auth.json"
-          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry-auth.json"
+          export DOCKER_CONFIG="$auth_dir"
+          export REGISTRY_AUTH_FILE="$auth_file"
           cosign sign --key "$RUNNER_TEMP/cosign.key" --tlog-upload=false --yes \
             "ghcr.io/spacemoney-io/surfos:${version}"
           cosign sign --key "$RUNNER_TEMP/cosign.key" --tlog-upload=false --yes \
             ghcr.io/spacemoney-io/surfos:latest
-          rm -f "$RUNNER_TEMP/cosign.key"
+          rm -f "$RUNNER_TEMP/cosign.key" "$auth_file"
 
       - name: Prepare release assets
         id: assets
