@@ -40,7 +40,13 @@ jobs:
           set -euo pipefail
           scripts/build-iso.sh
           iso="$(find out -name '*.iso' -print -quit)"
-          cp "$iso" out/surfos.iso
+          if [ -z "$iso" ]; then
+            echo "no ISO was produced" >&2
+            exit 1
+          fi
+          if [ ! "$iso" -ef out/surfos.iso ]; then
+            cp "$iso" out/surfos.iso
+          fi
           sha256="$(sha256sum out/surfos.iso | awk '{print $1}')"
           size="$(stat -c %s out/surfos.iso)"
           printf '%s  surfos.iso\n' "$sha256" > out/SHA256SUMS
@@ -87,24 +93,81 @@ jobs:
           fi
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
-          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-          podman tag localhost/surfos:latest "ghcr.io/spacemoney-io/surfos:${version}"
-          podman tag localhost/surfos:latest ghcr.io/spacemoney-io/surfos:latest
-          podman push "ghcr.io/spacemoney-io/surfos:${version}"
-          podman push ghcr.io/spacemoney-io/surfos:latest
+          # The ISO pack saves localhost/surfos:latest into the disc and then
+          # removes the local image, and the build stores it in root podman.
+          if ! sudo podman image exists localhost/surfos:latest; then
+            xorriso -osirrox on -indev out/surfos.iso -extract /images/surfos.oci "$RUNNER_TEMP/surfos.oci"
+            sudo podman load -i "$RUNNER_TEMP/surfos.oci"
+            rm -f "$RUNNER_TEMP/surfos.oci"
+          fi
+          if ! sudo podman image exists localhost/surfos:latest; then
+            image_id="$(sudo podman images --noheading --format '{{.ID}}' | head -n 1)"
+            if [ -z "$image_id" ]; then
+              echo "the release image is not available to publish" >&2
+              exit 1
+            fi
+            sudo podman tag "$image_id" localhost/surfos:latest
+          fi
+          sudo podman image exists localhost/surfos:latest
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo podman tag localhost/surfos:latest "ghcr.io/spacemoney-io/surfos:${version}"
+          sudo podman tag localhost/surfos:latest ghcr.io/spacemoney-io/surfos:latest
+          sudo podman push "ghcr.io/spacemoney-io/surfos:${version}"
+          sudo podman push ghcr.io/spacemoney-io/surfos:latest
           printf '%s' "$SURFOS_COSIGN_KEY" > "$RUNNER_TEMP/cosign.key"
           chmod 600 "$RUNNER_TEMP/cosign.key"
+          auth=""
+          for candidate in /run/containers/0/auth.json /root/.config/containers/auth.json; do
+            if sudo test -f "$candidate"; then
+              auth="$candidate"
+              break
+            fi
+          done
+          if [ -z "$auth" ]; then
+            echo "registry login did not write an auth file" >&2
+            exit 1
+          fi
+          sudo cp "$auth" "$RUNNER_TEMP/registry-auth.json"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/registry-auth.json"
+          chmod 600 "$RUNNER_TEMP/registry-auth.json"
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry-auth.json"
           cosign sign --key "$RUNNER_TEMP/cosign.key" --tlog-upload=false --yes \
             "ghcr.io/spacemoney-io/surfos:${version}"
           cosign sign --key "$RUNNER_TEMP/cosign.key" --tlog-upload=false --yes \
             ghcr.io/spacemoney-io/surfos:latest
           rm -f "$RUNNER_TEMP/cosign.key"
 
+      - name: Prepare release assets
+        id: assets
+        run: |
+          set -euo pipefail
+          # GitHub release assets must be under 2 GiB. The installer ISO is larger.
+          limit=$((2 * 1024 * 1024 * 1024))
+          size="$(stat -c %s out/surfos.iso)"
+          files="$RUNNER_TEMP/release-files.txt"
+          : > "$files"
+          if [ "$size" -ge "$limit" ]; then
+            rm -f out/surfos.iso.part*
+            split -b 1900M -d -a 2 out/surfos.iso out/surfos.iso.part
+            sha256sum out/surfos.iso.part* >> out/SHA256SUMS
+            for part in out/surfos.iso.part*; do
+              printf '%s\n' "$part" >> "$files"
+            done
+            echo "split=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "out/surfos.iso" >> "$files"
+            echo "split=false" >> "$GITHUB_OUTPUT"
+          fi
+          printf '%s\n' out/SHA256SUMS out/manifest.json out/image.sig >> "$files"
+          {
+            echo "files<<EOF"
+            cat "$files"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Publish the release files
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            out/surfos.iso
-            out/SHA256SUMS
-            out/manifest.json
-            out/image.sig
+          body: |
+            ${{ steps.assets.outputs.split == 'true' && 'The installer ISO is larger than GitHub''s 2 GiB release-asset limit, so it is published in parts. Reassemble it with `cat surfos.iso.part* > surfos.iso`, then check `SHA256SUMS`.' || '' }}
+          files: ${{ steps.assets.outputs.files }}
